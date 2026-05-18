@@ -42,7 +42,7 @@
     "dm_hidden_syntax_wrong_filter": "La colonne 'Hidden' dans 'Custom data definition' à la ligne {0} a une syntaxe incorrecte {1}. Le nom du filtre doit être un chemin de données valide et correspondre à un nom de colonne avec un titre de catégorie de recherche défini",
     "dm_hidden_syntax_wrong_length": "La colonne 'Hidden' dans 'Custom data definition' à la ligne {0} a une syntaxe incorrecte {1}.",
     "dm_hidden_syntax_wrong_value": "La colonne 'Hidden' dans 'Custom data definition' à la ligne {0} a une syntaxe incorrecte {1}. La liste des valeurs doit être séparée par des virgules et entourée de guillemets",
-    "dm_markdown_file_not_found": "Le fichier markdown {0} est introuvable sur le serveur. Il est référencé dans la colonne {1} des données du projet à la ligne {2}",
+    "dm_referenced_file_not_found": "Le fichier referencé {0} est introuvable sur le serveur. Il est référencé dans la colonne {1} des données du projet à la ligne {2}",
     "dm_fdirective_backslash": "Chemin F: invalide : les barres obliques inverses (\\) ne sont pas autorisées dans les chemins de fichiers : {0}. Le chemin doit être relatif au dossier *usercontent*. Exemple de chemin valide : *about.md* ou *docs/about.md*",
     "dm_fdirective_absolute_or_dot_slash": "Chemin F: invalide : les chemins absolus ou les chemins commençant par '/' ou './' ne sont pas autorisés : {0}. Le chemin doit être relatif au dossier *usercontent*. Exemple de chemin valide : *about.md* ou *docs/about.md*",
     "dm_fdirective_directory_traversals": "Chemin F: invalide : les traversées de répertoires (..) ne sont pas autorisées : {0}. Le chemin doit être relatif au dossier *usercontent*. Exemple de chemin valide : *about.md* ou *docs/about.md*",

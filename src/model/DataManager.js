@@ -2527,7 +2527,7 @@ function fetchFDirectiveContent(directive, allowedExtensions, runSpecificCache, 
 
   const fetched = getTextContentFromFile(fileUrl, runSpecificCache);
   if (fetched.responseStatus !== 200) {
-    Logger.error(tf("dm_markdown_file_not_found", [fileUrl, dataPathCtx ?? "-", rowCtx ?? "-"]));
+    Logger.error(tf("dm_referenced_file_not_found", [fileUrl, dataPathCtx ?? "-", rowCtx ?? "-"]));
     return null;
   }
   return fetched.content;

@@ -42,7 +42,7 @@
         "dm_hidden_syntax_wrong_filter": "The column 'Hidden' in 'Custom data definition' on line {0} has incorrect syntax {1}. The filter name should be a valid data path and correspond to a Column name with Search category title set",
         "dm_hidden_syntax_wrong_length": "The column 'Hidden' in 'Custom data definition' on line {0} has incorrect syntax {1}.",
         "dm_hidden_syntax_wrong_value": "The column 'Hidden' in 'Custom data definition' on line {0} has incorrect syntax {1}. The list of values should be separated by commas and enclosed in double quotes",
-        "dm_markdown_file_not_found": "The markdown file {0} is not found on the server. It is referenced in the column {1} of the project data on row {2}",
+        "dm_referenced_file_not_found": "The referenced file {0} is not found on the server. It is referenced in the column {1} of the project data on row {2}",
         "dm_fdirective_backslash": "Invalid F: path: backward slashes (\\) are not allowed in file paths: {0}. The path must be relative to the *usercontent* folder. Example of valid path: *about.md* or *docs/about.md*",
         "dm_fdirective_absolute_or_dot_slash": "Invalid F: path: absolute paths or paths starting with '/' or './' are not allowed: {0}. The path must be relative to the *usercontent* folder. Example of valid path: *about.md* or *docs/about.md*",
         "dm_fdirective_directory_traversals": "Invalid F: path: directory traversal (..) is not allowed: {0}. The path must be relative to the *usercontent* folder. Example of valid path: *about.md* or *docs/about.md*",
