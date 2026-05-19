@@ -869,11 +869,11 @@ EASY TO CONFUSE WITH:
                                     ],
                                     [
                                         "Image with thumbnail (`img/ficus_640.jpg`) and full-size (`img/ficus.jpg`) variants (supposing `ficus` in data cell)",
-                                        "`img/{{img (thumb \"_640\")}}.jpg`"
+                                        "`img/{{img (thumb \"*_640\")}}.jpg`"
                                     ],
                                     [
                                         "Image with thumbnail (`img/morus_640.jpg`) and full-size (`img/morus_2400.jpg`) variants (supposing `morus` in data cell)",
-                                        "`img/{{img (thumb \"_640\") (full \"_2400\")}}.jpg`"
+                                        "`img/{{img (thumb \"*_640\") (full \"*_2400\")}}.jpg`"
                                     ],
                                     [
                                         "Link to a GBIF species page (use with markdown data type)",

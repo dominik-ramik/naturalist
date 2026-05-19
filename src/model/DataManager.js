@@ -558,7 +558,7 @@ export let DataManager = function () {
       if (checkAssetsSize) {
         const assetsSizesMsg = "Checking " + assets.length + " assets sizes";
 
-        if(import.meta.env.DEV) {
+        if (import.meta.env.DEV) {
           console.time(assets);
           //console.log("Assets", assets)
         }
@@ -629,7 +629,7 @@ export let DataManager = function () {
 
     function getContentLengthInfo(url) {
       const result = { url: "", contentLength: null, responseStatus: 0 };
-      
+
       const absoluteUrl = new URL(url, window.location.href).href;
 
       try {
@@ -643,7 +643,7 @@ export let DataManager = function () {
 
         if (xhr.status === 200) {
           let contentType = xhr.getResponseHeader("Content-Type");
-          
+
           if (!contentType || !(contentType.startsWith("image/") || contentType.startsWith("audio/"))) {
             Logger.warning(tf("dm_asset_head_error", [absoluteUrl]), "File not found");
             return null;
@@ -1066,7 +1066,7 @@ export let DataManager = function () {
             Logger.warning(
               "Wrong value in Parent taxon indication will be ignored: " +
               row.parentTaxonIndication
-            , "Wrong parent taxon indication");
+              , "Wrong parent taxon indication");
             row.parentTaxonIndication = "";
           }
         }
@@ -1658,7 +1658,7 @@ export let DataManager = function () {
         // A completely blank spreadsheet row (all cells empty) is silently
         // ignored because such rows are commonly used as visual spacers.
         if (rowObj.t.length === 0 &&
-            row.some(cell => cell != null && cell.toString().trim() !== "")) {
+          row.some(cell => cell != null && cell.toString().trim() !== "")) {
           Logger.error(
             tf("dm_row_no_taxa_no_occurrence", [(row._sourceRow ?? rowIndex + 1)])
           );
@@ -2416,19 +2416,19 @@ export let DataManager = function () {
        * @param {string} columnName - Actual column name (e.g. "fieldPhotos1")
        * @returns {string}
        */
-      const mediaUrlResolver = (rawSource, columnName) => {
+      const mediaUrlResolver = (rawSource, columnName, taxonLevels = []) => {
         const cddDef = resolveCddDef(columnName);
         const compiledTemplate = getCompiledTemplate(cddDef);
         const uiContext = {
           compiledTemplate,
           dataPath: columnName,
           meta: { template: cddDef?.template?.trim() || "" },
-          originalData: {},    // not needed for source resolution
+          originalData: {},
           taxon: { name: "", authority: "" },
+          taxonLevels,
         };
 
         const relativeUrl = customTypeHelpers.processSourceBothVariants(rawSource, uiContext).fullSource;
-
         return absoluteUsercontent(relativeUrl);
       };
 

@@ -417,7 +417,7 @@ function resolveMedia(rest, ctx) {
                 const source = getMediaSource(val);
                 if (source) {
                     const resolved = ctx.mediaUrlResolver
-                        ? ctx.mediaUrlResolver(source, expandedCol)
+                        ? ctx.mediaUrlResolver(source, expandedCol, ctx.taxonLevels || [])
                         : source;
                     if (resolved && resolved.trim() !== "") urls.push(resolved.trim());
                 }
@@ -429,7 +429,7 @@ function resolveMedia(rest, ctx) {
                 const source = getMediaSource(val);
                 if (source) {
                     const resolved = ctx.mediaUrlResolver
-                        ? ctx.mediaUrlResolver(source, colBase)
+                        ? ctx.mediaUrlResolver(source, colBase, ctx.taxonLevels || [])
                         : source;
                     if (resolved && resolved.trim() !== "") urls.push(resolved.trim());
                 }

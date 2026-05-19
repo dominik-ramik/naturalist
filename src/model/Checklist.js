@@ -767,6 +767,7 @@ export let Checklist = {
       meta,
       originalData: taxon?.d || {},
       taxon: this._getLeafTaxonForSearch(taxon),
+      taxonLevels: taxon?.t || [],
       compiledTemplate: this._getCompiledTemplateForMeta(dataPath, meta, langCode),
     };
   },
@@ -870,13 +871,30 @@ export let Checklist = {
     taxonData,
     taxonName,
     taxonAuthority,
-    additionalParams = {}
+    additionalParams = {},
+    taxonLevels = []       // taxon.t positional array for this row
   ) {
     if (currentValue === undefined || currentValue === null) {
       return currentValue;
     }
 
     // At compile time in DataManager.js in normalizeTemplateDataPaths(...) we already lowercase all data.columname and their children so it is safe to pass data as it is, no lowercasing needed
+
+    // Build taxon.ranks from the positional taxon.t array + getTaxaMeta() rank keys.
+    // Each rank exposes .name / .authority / .fullname, mirroring the taxon.* shape.
+    // Missing levels (null slot, out-of-bounds, or no data) silently return "".
+    const rankKeys = Object.keys(Checklist.getTaxaMeta());
+    const ranks = {};
+    rankKeys.forEach((key, i) => {
+      const level = Array.isArray(taxonLevels) ? taxonLevels[i] : undefined;
+      const name = level?.name || "";
+      const authority = level?.authority || level?.a || "";
+      ranks[key] = {
+        name,
+        authority,
+        fullname: name + (authority !== "" ? " " + authority : ""),
+      };
+    });
 
     const basePayload = {
       value: currentValue,
@@ -885,6 +903,7 @@ export let Checklist = {
         fullname: taxonName + (taxonAuthority != "" ? " " + taxonAuthority : ""),
         name: taxonName,
         authority: taxonAuthority,
+        ranks,
       },
     };
 

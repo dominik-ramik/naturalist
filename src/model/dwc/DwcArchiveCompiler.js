@@ -366,6 +366,7 @@ function buildDataRows({
       const ctx = {
         ...makeBaseContext(),
         taxonNode,
+        taxonLevels: taxonNode?.t || [],
       };
 
       const row = {};
@@ -399,6 +400,7 @@ function buildDataRows({
         ...makeBaseContext(),
         occurrenceEntry,
         occurrenceLevelIndex,
+        taxonLevels: occurrenceEntry?.t || [],
       };
 
       const row = {};

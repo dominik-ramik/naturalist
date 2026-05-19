@@ -81,7 +81,9 @@ export const helpers = {
         source,
         entry.d,
         entry.t[entry.t.length - 1]?.name || "",
-        entry.t[entry.t.length - 1]?.authority || ""
+        entry.t[entry.t.length - 1]?.authority || "",
+        {},
+        entry.t
       );
 
       try {
@@ -204,7 +206,8 @@ export const helpers = {
         uiContext.originalData,
         uiContext.taxon.name,
         uiContext.taxon.authority,
-        additionalParams
+        additionalParams,
+        uiContext.taxonLevels || []
       );
       return compiledTemplate(templateData);
     }
@@ -293,10 +296,10 @@ export const helpers = {
     const taxonAuthority = uiContext.taxon?.authority ?? "";
 
     const fullData = Checklist.getDataObjectForHandlebars(
-      source, uiContext.originalData, taxonName, taxonAuthority, { _isThumb: false }
+      source, uiContext.originalData, taxonName, taxonAuthority, { _isThumb: false }, uiContext.taxonLevels || []
     );
     const thumbData = Checklist.getDataObjectForHandlebars(
-      source, uiContext.originalData, taxonName, taxonAuthority, { _isThumb: true }
+      source, uiContext.originalData, taxonName, taxonAuthority, { _isThumb: true }, uiContext.taxonLevels || []
     );
 
     let fullResolved, thumbResolved;

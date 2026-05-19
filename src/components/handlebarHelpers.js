@@ -3,177 +3,141 @@ import Handlebars from "handlebars";
 export function registerHandlebarHelpers() {
 
   /**
-   * {{img}} Handlebars helper family - resolves an image source to its full-size
-   * and thumbnail URLs when a template is evaluated twice by
-   * processSourceBothVariants.
-   *
-   * The app calls your template twice automatically - once with _isThumb: false
-   * (full-size) and once with _isThumb: true (thumbnail). You only need to
-   * describe the variants; the helpers return the right string each time.
-   *
-   * ─── COMPANION SUBEXPRESSION HELPERS ────────────────────────────────────────
-   *
-   *   Four subexpression helpers declare how each variant is derived from the
-   *   base value. They are only meaningful inside {{img}} and must not be used
-   *   standalone.
-   *
-   *   (thumb "_320")
-   *     Appends "_320" to the base value to form the thumbnail stem.
-   *     Use for suffix-based naming conventions: agastarche → agastarche_320.
-   *
-   *   (thumbPath data.thumbSlug)
-   *     Replaces the base value entirely with the resolved data path for the
-   *     thumbnail stem. Use when the thumbnail has an independent identifier
-   *     stored in a separate data column.
-   *
-   *   (full "_2400")
-   *     Appends "_2400" to the base value to form the full-size stem.
-   *     Use for suffix-based naming conventions: agastarche → agastarche_2400.
-   *
-   *   (fullPath data.fullSlug)
-   *     Replaces the base value entirely with the resolved data path for the
-   *     full-size stem. Use when the full-size image has an independent
-   *     identifier stored in a separate data column.
-   *
-   *   All four are optional and may appear in any order relative to each other
-   *   and to the base value argument inside {{img}}.
-   *
-   * ─── BASE VALUE ──────────────────────────────────────────────────────────────
-   *
-   *   The base value is the stem shared by both variants before any suffix is
-   *   applied. It is always an unquoted data path resolved by Handlebars before
-   *   being passed to the helper (e.g. `value`, `data.otherCol`). It is
-   *   optional - when absent, the column's own value is used implicitly.
-   *
-   *   The file extension is always written outside the helper in the template
-   *   string itself:
-   *
-   *     specimens/{{img (thumb "_320")}}.jpg   ← extension outside, correct
-   *     specimens/{{img (thumb "_320.jpg")}}   ← extension inside, do not do this
-   *
-   * ─── SIGNATURES ──────────────────────────────────────────────────────────────
-   *
-   *   {{img}}
-   *     Implicit base, no variants. Full and thumbnail are identical.
-   *
-   *   {{img value}}
-   *     Explicit base from a data path, no variants. Full and thumbnail
-   *     are identical.
-   *
-   *   {{img (thumb "_320")}}
-   *     Implicit base, thumbnail suffix only.
-   *     Full = base, thumb = base + "_320".
-   *
-   *   {{img (full "_2400")}}
-   *     Implicit base, full-size suffix only.
-   *     Full = base + "_2400", thumb = base.
-   *
-   *   {{img (thumb "_320") (full "_2400")}}
-   *     Implicit base, both variants as suffixes. Order is free.
-   *     Full = base + "_2400", thumb = base + "_320".
-   *
-   *   {{img value (thumb "_320")}}
-   *     Explicit base, thumbnail suffix only.
-   *
-   *   {{img value (thumb "_320") (full "_2400")}}
-   *     Explicit base, both variants as suffixes. All arguments may appear
-   *     in any order.
-   *
-   *   {{img (thumbPath data.thumbSlug)}}
-   *     Implicit base, thumbnail stem fully replaced by a data column value.
-   *     Full = base, thumb = data.thumbSlug (the resolved value, not a suffix).
-   *
-   *   {{img (fullPath data.fullSlug)}}
-   *     Implicit base, full-size stem fully replaced by a data column value.
-   *     Full = data.fullSlug, thumb = base.
-   *
-   *   {{img value (thumbPath data.thumbSlug) (full "_2400")}}
-   *     Explicit base, thumbnail replaced by data column, full uses suffix.
-   *     Arguments may appear in any order.
-   *
-   * ─── FALLBACK BEHAVIOUR ──────────────────────────────────────────────────────
-   *
-   *   When (thumb) / (thumbPath) is absent but (full) / (fullPath) is present
-   *   and the template is being evaluated for the thumbnail, the helper falls
-   *   back to the full variant rather than the bare base value. This ensures
-   *   the template is always safe to call twice even when only one variant is
-   *   declared.
-   *
-   *   When no variant subexpressions are present at all, both evaluations return
-   *   the same string - identical to using a plain {{value}} template. Existing
-   *   templates require no migration.
-   *
-   * ─── QUICK REFERENCE ─────────────────────────────────────────────────────────
-   *
-   *   Template                                              Full               Thumb
-   *   ────────────────────────────────────────────────────  ─────────────────  ─────────────────
-   *   specimens/{{img}}.jpg                                 agastarche         agastarche
-   *   specimens/{{img value}}.jpg                           agastarche         agastarche
-   *   specimens/{{img (thumb "_320")}}.jpg                  agastarche         agastarche_320
-   *   specimens/{{img (full "_2400")}}.jpg                  agastarche_2400    agastarche
-   *   specimens/{{img (thumb "_320") (full "_2400")}}.jpg   agastarche_2400    agastarche_320
-   *   specimens/{{img value (thumb "_320")}}.jpg            agastarche         agastarche_320
-   *   specimens/{{img value (full "_2400")}}.jpg            agastarche_2400    agastarche
-   *   specimens/{{img value (thumb "_320") (full "_2400")}}.jpg
-   *                                                         agastarche_2400    agastarche_320
-   *   specimens/{{img (thumbPath data.thumbSlug)}}.jpg      agastarche         <data.thumbSlug>
-   *   specimens/{{img (fullPath data.fullSlug)}}.jpg        <data.fullSlug>    agastarche
-   *   specimens/{{img value (thumbPath data.s) (full "_2400")}}.jpg
-   *                                                         agastarche_2400    <data.s>
-   *   specimens/{{img data.otherCol (thumb "_320")}}.jpg    <data.otherCol>    <data.otherCol>_320
-   */
+    * {{img}} Handlebars helper family - resolves an image source to its full-size
+    * and thumbnail URLs when a template is evaluated twice by
+    * processSourceBothVariants.
+    *
+    * The app calls your template twice automatically - once with _isThumb: false
+    * (full-size) and once with _isThumb: true (thumbnail). You only need to
+    * describe the variants; the helpers return the right string each time.
+    *
+    * ─── COMPANION SUBEXPRESSION HELPERS ────────────────────────────────────────
+    *
+    *   Two subexpression helpers declare how each variant is derived from the
+    *   base value. They are only meaningful inside {{img}} and must not be used
+    *   standalone.
+    *
+    *   Both accept a pattern string where * is a placeholder for the base value:
+    *
+    *   (thumb "*_640")
+    *     * is replaced by the base value → agastarche_640  (suffix)
+    *
+    *   (thumb "640_*")
+    *     * is replaced by the base value → 640_agastarche  (prefix)
+    *
+    *   (thumb data.thumbSlug)
+    *     No * present - the pattern replaces the base entirely, using the
+    *     resolved value of data.thumbSlug as the thumbnail stem.
+    *
+    *   (full "*_2400")  /  (full "2400_*")  /  (full data.fullSlug)
+    *     Same rules, applied to the full-size variant.
+    *
+    *   Both are optional and may appear in any order relative to each other
+    *   and to the base value argument inside {{img}}.
+    *
+    * ─── BASE VALUE ──────────────────────────────────────────────────────────────
+    *
+    *   The base value is the stem shared by both variants before the pattern is
+    *   applied. It is always an unquoted data path resolved by Handlebars before
+    *   being passed to the helper (e.g. `value`, `data.otherCol`). It is
+    *   optional - when absent, the column's own value is used implicitly.
+    *
+    *   The file extension is always written outside the helper in the template
+    *   string itself:
+    *
+    *     specimens/{{img (thumb "*_640")}}.jpg   ← extension outside, correct
+    *     specimens/{{img (thumb "*_640.jpg")}}   ← extension inside, do not do this
+    *
+    * ─── SIGNATURES ──────────────────────────────────────────────────────────────
+    *
+    *   {{img}}
+    *     Implicit base, no variants. Full and thumbnail are identical.
+    *
+    *   {{img value}}
+    *     Explicit base from a data path, no variants. Full and thumbnail
+    *     are identical.
+    *
+    *   {{img (thumb "*_640")}}
+    *     Implicit base, thumbnail suffix. Full = base, thumb = base + "_640".
+    *
+    *   {{img (thumb "640_*")}}
+    *     Implicit base, thumbnail prefix. Full = base, thumb = "640_" + base.
+    *
+    *   {{img (full "*_2400")}}
+    *     Implicit base, full-size suffix. Full = base + "_2400", thumb = base.
+    *
+    *   {{img (thumb "*_640") (full "*_2400")}}
+    *     Implicit base, both variants. Order is free.
+    *
+    *   {{img value (thumb "*_640") (full "*_2400")}}
+    *     Explicit base, both variants. All arguments may appear in any order.
+    *
+    *   {{img (thumb data.thumbSlug)}}
+    *     Implicit base, thumbnail stem fully replaced by a data column value.
+    *     Full = base, thumb = resolved value of data.thumbSlug.
+    *
+    *   {{img (full data.fullSlug)}}
+    *     Implicit base, full-size stem fully replaced by a data column value.
+    *
+    *   {{img (thumb data.thumbSlug) (full "*_2400")}}
+    *     Thumbnail from data column, full-size via suffix pattern.
+    *
+    * ─── FALLBACK BEHAVIOUR ──────────────────────────────────────────────────────
+    *
+    *   When (thumb) is absent but (full) is present and the template is being
+    *   evaluated for the thumbnail, the helper falls back to the full variant
+    *   rather than the bare base value. This ensures the template is always safe
+    *   to call twice even when only one variant is declared.
+    *
+    *   When no variant subexpressions are present at all, both evaluations return
+    *   the same string - identical to using a plain {{value}} template.
+    *
+    * ─── QUICK REFERENCE ─────────────────────────────────────────────────────────
+    *
+    *   Template                                               Full               Thumb
+    *   ─────────────────────────────────────────────────────  ─────────────────  ─────────────────
+    *   specimens/{{img}}.jpg                                  agastarche         agastarche
+    *   specimens/{{img value}}.jpg                            agastarche         agastarche
+    *   specimens/{{img (thumb "*_640")}}.jpg                  agastarche         agastarche_640
+    *   specimens/{{img (thumb "640_*")}}.jpg                  agastarche         640_agastarche
+    *   specimens/{{img (full "*_2400")}}.jpg                  agastarche_2400    agastarche_2400*
+    *   specimens/{{img (thumb "*_640") (full "*_2400")}}.jpg  agastarche_2400    agastarche_640
+    *   specimens/{{img (thumb data.s) (full "*_2400")}}.jpg   agastarche_2400    <data.s>
+    *   specimens/{{img data.otherCol (thumb "*_640")}}.jpg    <data.otherCol>    <data.otherCol>_640
+    *
+    *   * When only (full) is declared and no (thumb) is present, the thumbnail
+    *     falls back to the full variant rather than the bare base value.
+    */
 
   /**
-   * (thumb suffix) subexpression helper.
-   * Declares a thumbnail variant that appends `suffix` to the base value.
+   * (thumb pattern) subexpression helper.
+   * Declares the thumbnail variant. The pattern string controls how the stem
+   * is derived from the base value:
+   *   - "*_640"     → base + "_640"   (suffix)
+   *   - "640_*"     → "640_" + base   (prefix)
+   *   - data.col    → resolved column value replaces base entirely (no * present)
    * Only meaningful as a subexpression argument to {{img}}.
    *
-   * @param {string} suffix - The string to append to the base stem (e.g. "_320").
-   * @returns {{ __isThumb: true, isSuffix: true, value: string }}
+   * @param {string} pattern - Pattern string or resolved data path.
+   * @returns {{ __isThumb: true, pattern: string }}
    */
-  Handlebars.registerHelper("thumb", function (suffix) {
-    return { __isThumb: true, isSuffix: true, value: String(suffix ?? "") };
+  Handlebars.registerHelper("thumb", function (pattern) {
+    return { __isThumb: true, pattern: String(pattern ?? "") };
   });
 
   /**
-   * (thumbPath path) subexpression helper.
-   * Declares a thumbnail variant that replaces the base value entirely with
-   * the resolved data path. Use when the thumbnail has an independent identifier
-   * in a separate data column rather than a suffix derived from the base.
+   * (full pattern) subexpression helper.
+   * Declares the full-size variant. Same pattern rules as (thumb):
+   *   - "*_2400"    → base + "_2400"  (suffix)
+   *   - "2400_*"    → "2400_" + base  (prefix)
+   *   - data.col    → resolved column value replaces base entirely (no * present)
    * Only meaningful as a subexpression argument to {{img}}.
    *
-   * @param {string} path - The resolved data value to use as the thumbnail stem.
-   * @returns {{ __isThumb: true, isSuffix: false, value: string }}
+   * @param {string} pattern - Pattern string or resolved data path.
+   * @returns {{ __isFull: true, pattern: string }}
    */
-  Handlebars.registerHelper("thumbPath", function (path) {
-    return { __isThumb: true, isSuffix: false, value: String(path ?? "") };
-  });
-
-  /**
-   * (full suffix) subexpression helper.
-   * Declares a full-size variant that appends `suffix` to the base value.
-   * Only meaningful as a subexpression argument to {{img}}.
-   *
-   * @param {string} suffix - The string to append to the base stem (e.g. "_2400").
-   * @returns {{ __isFull: true, isSuffix: true, value: string }}
-   */
-  Handlebars.registerHelper("full", function (suffix) {
-    return { __isFull: true, isSuffix: true, value: String(suffix ?? "") };
-  });
-
-  /**
-   * (fullPath path) subexpression helper.
-   * Declares a full-size variant that replaces the base value entirely with
-   * the resolved data path. Use when the full-size image has an independent
-   * identifier in a separate data column rather than a suffix derived from
-   * the base.
-   * Only meaningful as a subexpression argument to {{img}}.
-   *
-   * @param {string} path - The resolved data value to use as the full-size stem.
-   * @returns {{ __isFull: true, isSuffix: false, value: string }}
-   */
-  Handlebars.registerHelper("fullPath", function (path) {
-    return { __isFull: true, isSuffix: false, value: String(path ?? "") };
+  Handlebars.registerHelper("full", function (pattern) {
+    return { __isFull: true, pattern: String(pattern ?? "") };
   });
 
   /**
@@ -183,6 +147,15 @@ export function registerHandlebarHelpers() {
   Handlebars.registerHelper("img", function (...args) {
     const options = args.pop(); // Handlebars always appends the options object as the last arg
     const isThumb = !!this._isThumb;
+
+    // Resolves a variant pattern against the base value.
+    // If the pattern contains *, it is used as a template: * is replaced by base.
+    // If no * is present, the pattern replaces the base entirely (path override).
+    function applyVariant(base, arg) {
+      return arg.pattern.includes("*")
+        ? arg.pattern.replace("*", base)
+        : arg.pattern;
+    }
 
     // Locate each typed subexpression result and the plain base value arg.
     // Identification is by tag, not position - all arguments may appear in
@@ -194,25 +167,17 @@ export function registerHandlebarHelpers() {
 
     if (isThumb) {
       if (thumbArg !== undefined) {
-        // (thumbPath) replaces base entirely; (thumb) appends suffix.
-        return new Handlebars.SafeString(
-          thumbArg.isSuffix ? baseValue + thumbArg.value : thumbArg.value
-        );
+        return new Handlebars.SafeString(applyVariant(baseValue, thumbArg));
       }
       // No thumb variant declared - fall back to full variant if present,
       // otherwise return bare base so the template is always safe to call twice.
       if (fullArg !== undefined) {
-        return new Handlebars.SafeString(
-          fullArg.isSuffix ? baseValue + fullArg.value : fullArg.value
-        );
+        return new Handlebars.SafeString(applyVariant(baseValue, fullArg));
       }
       return new Handlebars.SafeString(baseValue);
     } else {
       if (fullArg !== undefined) {
-        // (fullPath) replaces base entirely; (full) appends suffix.
-        return new Handlebars.SafeString(
-          fullArg.isSuffix ? baseValue + fullArg.value : fullArg.value
-        );
+        return new Handlebars.SafeString(applyVariant(baseValue, fullArg));
       }
       return new Handlebars.SafeString(baseValue);
     }
