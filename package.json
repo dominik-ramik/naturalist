@@ -41,6 +41,7 @@
     "serve-static": "^2.2.1",
     "vite": "^7.2.2",
     "vite-plugin-pwa": "^1.1.0",
-    "workbox-precaching": "^7.4.0"
+    "workbox-precaching": "^7.4.0",
+    "workbox-window": "^7.4.1"
   }
 }
