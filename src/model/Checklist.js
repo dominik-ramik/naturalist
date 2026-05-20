@@ -391,7 +391,7 @@ export let Checklist = {
     let lang = "";
 
     if (!this._isDataReady) {
-      let versions = Object.keys(this._data?.versions);
+      let versions = Object.keys(this._data?.versions || {});
       return versions?.length > 0 ? versions[0] : DEFAULT_LOCALE_CODE;
     }
 
@@ -532,9 +532,13 @@ export let Checklist = {
       }
 
       if (templateString) {
-        Checklist.handlebarsTemplates[dataPath] = Handlebars.compile(
-          templateString
-        );
+        try {
+          Checklist.handlebarsTemplates[dataPath] = Handlebars.compile(
+            templateString
+          );
+        } catch (ex) {
+          throw ex;
+        }
       }
 
       let datatype = meta.datatype;
@@ -880,10 +884,18 @@ export let Checklist = {
 
     // At compile time in DataManager.js in normalizeTemplateDataPaths(...) we already lowercase all data.columname and their children so it is safe to pass data as it is, no lowercasing needed
 
-    // Build taxon.ranks from the positional taxon.t array + getTaxaMeta() rank keys.
-    // Each rank exposes .name / .authority / .fullname, mirroring the taxon.* shape.
+    // Build taxon.ranks from known rank keys when checklist meta is ready.
+    // During early spreadsheet compilation (preload asset gathering), Checklist
+    // may not be initialized yet; in that case, fall back to positional rankN keys.
     // Missing levels (null slot, out-of-bounds, or no data) silently return "".
-    const rankKeys = Object.keys(Checklist.getTaxaMeta());
+    const currentLang = Checklist._data?.versions ? Checklist.getCurrentLanguage() : null;
+    const taxaMeta = currentLang
+      ? Checklist._data?.versions?.[currentLang]?.dataset?.meta?.taxa
+      : null;
+    let rankKeys = taxaMeta ? Object.keys(taxaMeta) : [];
+    if (rankKeys.length === 0 && Array.isArray(taxonLevels) && taxonLevels.length > 0) {
+      rankKeys = taxonLevels.map((_, i) => `rank${i + 1}`);
+    }
     const ranks = {};
     rankKeys.forEach((key, i) => {
       const level = Array.isArray(taxonLevels) ? taxonLevels[i] : undefined;

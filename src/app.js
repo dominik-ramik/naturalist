@@ -367,7 +367,11 @@ export function checkForChecklistUpdate(sw, knownRegistration = null) {
     checkDataUpdate.open("HEAD", checklistURL, true);
     checkDataUpdate.onreadystatechange = function () {
       if (checkDataUpdate.readyState === 4) {
+        const contentType = checkDataUpdate.getResponseHeader("Content-Type") || "";
         if (checkDataUpdate.status === 200) {
+          if (contentType.includes("text/html")) {
+            return;
+          }
 
           let lastModifiedString = checkDataUpdate.getResponseHeader("Last-Modified");
           let etagString = checkDataUpdate.getResponseHeader("ETag");
