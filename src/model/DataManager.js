@@ -17,6 +17,10 @@ import { validateConfiguredMonthNames } from "./MonthNames.js";
 import { compileDwcArchive, registerDataCustomTypes } from "./dwc/DwcArchiveCompiler.js";
 import { helpers as customTypeHelpers } from "./customTypes/helpers.js";
 import { CUSTOMIZATION_ITEMS, OCCURRENCE_IDENTIFIER } from "./DataStructure.js";
+import { parseDataTypeDef } from "./DataTypeDef.js";
+import { hasRegionNamespace, isKnownRegionCode, listRegionNamespaceIds } from "./regionNamespaces/index.js";
+import { analyzeRegionTableUsage, describeColumn, summarizeCodes } from "./regionNamespaces/consistency.js";
+import { normalizeRegionCode } from "./regionNamespaces/names.js";
 
 // Global array to collect assets from F: directives
 
@@ -531,7 +535,9 @@ export let DataManager = function () {
           function (row) {
             if (!row.template || row.template.trim() === "") return;
 
-            const reader = dataCustomTypes[row.dataType];
+            // Look the reader up by the base type word: "mapregions iso2" must find
+            // the mapregions reader (SVG preloading and SVG class validation).
+            const reader = dataCustomTypes[parseDataTypeDef(row.dataType).base];
             if (!reader || typeof reader.getPreloadableAssetPaths !== "function") return;
 
             (data.sheets.checklist.data[lang.code] || []).forEach(function (entry) {
@@ -1322,17 +1328,30 @@ export let DataManager = function () {
               }
             }
 
-            // Parse "list <separator>" syntax: e.g. "list comma" → dataType="list", separator="comma"
+            // The Data type cell is "<type>" or "<type> <qualifier>":
+            //   "list comma"      → dataType "list",       separator "comma"
+            //   "mapregions iso2" → dataType "mapregions", regionNamespace "iso2"
+            // Cells without a qualifier compile exactly as before.
+            const typeDef = parseDataTypeDef(info.fullRow.dataType);
             let parseddataType = info.fullRow.dataType;
             let parsedSeparator = "";
-            if (parseddataType.toLowerCase().startsWith("list")) {
-              const parts = parseddataType.trim().split(/\s+/);
+            if (typeDef.base.toLowerCase().startsWith("list")) {
               parseddataType = "list";
-              parsedSeparator = parts.length > 1 ? parts.slice(1).join(" ") : "";
+              parsedSeparator = typeDef.qualifier;
+            } else if (typeDef.qualifier !== "") {
+              parseddataType = typeDef.base;
             }
 
             meta[computedDataPath].separator = parsedSeparator;
             meta[computedDataPath].dataType = parseddataType;
+            if (parseddataType === "mapregions" && typeDef.qualifier !== "") {
+              // The only trace of a namespace in checklist.json. Built-in codes,
+              // names and groups come from the app, never from the file.
+              const namespaceId = typeDef.qualifier.toLowerCase();
+              if (hasRegionNamespace(namespaceId)) {
+                meta[computedDataPath].regionNamespace = namespaceId;
+              }
+            }
             meta[computedDataPath].template = info.fullRow.template;
             meta[computedDataPath].placement = placement;
             meta[computedDataPath].hidden = info.fullRow.hidden;
@@ -1516,6 +1535,11 @@ export let DataManager = function () {
     data.sheets.checklist.data = {};
     data.common.allUsedDataPaths = {};
 
+    // Per language: data path -> { namespace, codes }, filled by the mapregions
+    // reader and analysed once every language is loaded (see
+    // reportRegionNamespaceFindings).
+    const regionUsageByLanguage = {};
+
     //console.log("All used dataPaths created");
 
     data.common.languages.supportedLanguages.forEach(function (lang) {
@@ -1541,7 +1565,9 @@ export let DataManager = function () {
         }
       });
       // Create context object once per row
-      const context = { headers, row: null, langCode: lang.code };
+      const regionUsage = new Map();
+      regionUsageByLanguage[lang.code] = regionUsage;
+      const context = { headers, row: null, langCode: lang.code, regionUsage };
 
       for (let rowIndex = 1; rowIndex < table.length; rowIndex++) {
         const row = table[rowIndex];
@@ -1833,6 +1859,7 @@ export let DataManager = function () {
                   headers: [...context.headers, virtualColumnName],
                   row: [...context.row, v.trim()],
                   langCode: context.langCode,
+                  regionUsage: context.regionUsage,
                 };
 
                 // Track the virtual data path
@@ -1913,7 +1940,89 @@ export let DataManager = function () {
       }
     }
 
+    reportRegionNamespaceFindings(regionUsageByLanguage, allColumnInfos);
+
     clearHelpersCache();
+  }
+
+  /**
+   * Compile-time diagnostics on how the "Map regions information" table
+   * interacts with the mapregions columns (info: built-in names overridden;
+   * warnings: one row reaching columns with different code sets, plain-column
+   * codes whose name cell is empty). Never blocks publishing.
+   */
+  function reportRegionNamespaceFindings(regionUsageByLanguage, allColumnInfos) {
+    const namesTable = data.sheets.appearance.tables.mapRegionsNames;
+
+    const tables = {};
+    data.common.languages.supportedLanguages.forEach(function (lang) {
+      tables[lang.code] = (namesTable.data[lang.code] || []).map(function (row) {
+        return { code: normalizeRegionCode(row.code), name: row.name };
+      });
+    });
+
+    // Columns and the codes used in them, merged across languages.
+    const columnNamespaces = new Map();
+    const usage = new Map();
+    Object.keys(regionUsageByLanguage).forEach(function (langCode) {
+      regionUsageByLanguage[langCode].forEach(function (entry, path) {
+        columnNamespaces.set(path, entry.namespace);
+        if (!usage.has(path)) usage.set(path, new Set());
+        entry.codes.forEach(function (code) {
+          usage.get(path).add(code);
+        });
+      });
+    });
+    const columns = [...columnNamespaces].map(function ([dataPath, namespace]) {
+      return { dataPath, namespace };
+    });
+
+    const declaredNamespaces = [
+      ...new Set(
+        allColumnInfos
+          .filter(function (info) {
+            return info.dataType === "mapregions" && info.dataTypeQualifier;
+          })
+          .map(function (info) {
+            return info.dataTypeQualifier.toLowerCase();
+          })
+          .filter(hasRegionNamespace)
+      ),
+    ];
+
+    const findings = analyzeRegionTableUsage({
+      tables,
+      columns,
+      declaredNamespaces,
+      usage,
+      namespaceHasCode: isKnownRegionCode,
+    });
+
+    const group = t("regionNamespaces.messages.group_namespaces");
+    findings.overrides.forEach(function (item) {
+      Logger.info(
+        tf("regionNamespaces.messages.info_overrides", [
+          namesTable.name, item.codes.length, item.namespace, summarizeCodes(item.codes),
+        ]),
+        group
+      );
+    });
+    findings.ambiguous.forEach(function (item) {
+      Logger.warning(
+        tf("regionNamespaces.messages.warn_ambiguous_code", [
+          item.code, namesTable.name, item.columns.map(describeColumn).join(", "),
+        ]),
+        group
+      );
+    });
+    findings.emptyNames.forEach(function (item) {
+      Logger.warning(
+        tf("regionNamespaces.messages.warn_empty_name", [
+          namesTable.name, item.code, item.language, item.columns.join(", "),
+        ]),
+        group
+      );
+    });
   }
 
   function checkMetaValidity() {
@@ -2026,9 +2135,11 @@ export let DataManager = function () {
                       }
                       break;
                     }
-                    case "dataTypeDef":
-                      const dataTypeDefParts = value.split(" ").map(p => p.trim());
-                      const dataTypeProvided = dataTypeDefParts[0];
+                    case "dataTypeDef": {
+                      // "<type>" or "<type> <qualifier>": list takes a separator,
+                      // mapregions takes a built-in region namespace keyword.
+                      const typeDef = parseDataTypeDef(value);
+                      const dataTypeProvided = typeDef.base;
 
                       if (allowedDataTypesIncludingList.indexOf(dataTypeProvided) < 0) {
                         Logger.error(
@@ -2036,9 +2147,29 @@ export let DataManager = function () {
                             dataTypeProvided, column.name, table.name, allowedDataTypesIncludingList.join(", ")
                           ]) + (integrity.migration ? " " + integrity.migration : "")
                         );
+                      } else if (typeDef.qualifier !== "") {
+                        const rowLabel = dataRow.columnName ?? table.name;
+                        if (dataTypeProvided === "mapregions") {
+                          if (!hasRegionNamespace(typeDef.qualifier.toLowerCase())) {
+                            Logger.error(
+                              tf("regionNamespaces.messages.unknown_namespace", [
+                                rowLabel, typeDef.qualifier, listRegionNamespaceIds().join(", "),
+                              ]),
+                              t("regionNamespaces.messages.group_namespaces")
+                            );
+                          }
+                        } else if (dataTypeProvided !== "list") {
+                          Logger.error(
+                            tf("regionNamespaces.messages.qualifier_not_allowed", [
+                              rowLabel, dataTypeProvided, typeDef.qualifier,
+                            ]),
+                            t("regionNamespaces.messages.group_namespaces")
+                          );
+                        }
                       }
 
                       break;
+                    }
                     case "columnName":
                       if (!dataPath.validate.isSimpleColumnName(value)) {
                         Logger.error(
@@ -2239,6 +2370,11 @@ export let DataManager = function () {
 
                 if (columnKey == "columnName") {
                   dataRow[columnKey] = dataRow[columnKey].toLowerCase();
+                }
+                if (tableKey == "mapRegionsNames" && columnKey == "code") {
+                  // One normalised form everywhere: trimmed lowercase string. Excel
+                  // delivers a lone 7 as a number, which would never equal "7".
+                  dataRow[columnKey] = normalizeRegionCode(dataRow[columnKey]);
                 }
                 if (tableKey == "customDataDefinition" && columnKey == "template") {
                   dataRow[columnKey] = normalizeTemplateDataPaths(dataRow[columnKey]);
@@ -2868,7 +3004,7 @@ function runManualIntegrityChecks(data) {
 
     const mapregionsPaths = new Set(
       (data.sheets.content.tables.customDataDefinition.data[lang.code] || [])
-        .filter((r) => (r.dataType || "").trim().toLowerCase() === "mapregions")
+        .filter((r) => parseDataTypeDef(r.dataType).base.toLowerCase() === "mapregions")
         .map((r) => (r.columnName || "").trim().toLowerCase())
     );
 
@@ -3091,12 +3227,12 @@ function runManualIntegrityChecks(data) {
       }
 
       // 6c. "category" dataType only on leaf columns
-      if (row.dataType.toLowerCase() === "category" && !colPosition.isLeaf) {
+      if (parseDataTypeDef(row.dataType).base.toLowerCase() === "category" && !colPosition.isLeaf) {
         Logger.error(tf("dm_wrong_category", [columnName, cddColumns.dataType.name]));
       }
 
       // 6d. "list" dataType only on columns with children
-      if (row.dataType.toLowerCase().startsWith("list") && !colPosition.hasChildren) {
+      if (parseDataTypeDef(row.dataType).base.toLowerCase().startsWith("list") && !colPosition.hasChildren) {
         Logger.error(tf("dm_wrong_separator", [columnName, cddColumns.dataType.name]));
       }
 

@@ -308,7 +308,7 @@ function getTaxonTraitValues(taxon, dataCategory, binMethod, mode, allTaxa) {
     case "mapregions": {
       const regionData = getDataFromDataPath(taxon.d, dataCategory);
       if (typeof regionData === "object" && regionData) {
-        return Object.keys(regionData).map(r => Checklist.nameForMapRegion(r));
+        return Object.keys(regionData).map(r => Checklist.nameForMapRegion(r, dataCategory));
       }
       return [];
     }

@@ -92,12 +92,71 @@ export async function loadLocales(localeCodes) {
 // ---------------------------------------------------------------------------
 
 export function setLocale(lang) {
+  const previous = composer.locale.value;
   if (_loadedLocales.has(lang)) {
     composer.locale.value = lang;
   } else {
     console.warn(`[i18n] setLocale: "${lang}" not loaded - using '${DEFAULT_LOCALE_CODE}'`);
     composer.locale.value = DEFAULT_LOCALE_CODE;
   }
+  if (composer.locale.value !== previous) _notifyLocaleListeners();
+}
+
+// ---------------------------------------------------------------------------
+// Active locale, raw message access, change notification
+// ---------------------------------------------------------------------------
+
+/** The locale code currently applied to the composer. */
+export function getActiveLocale() {
+  return composer.locale.value;
+}
+
+/**
+ * Returns the raw message object registered under a component key (the name of
+ * a `<Key>.i18n/` folder, e.g. "regionNamespaces") for one locale, or
+ * undefined when that locale or key is not loaded.
+ *
+ * For literal data that is looked up by key (names, labels) rather than
+ * rendered as a message: it bypasses the message compiler and the dotted-path
+ * parser, so digit-only keys such as "7" and names containing "|", "@" or
+ * "{" are safe, and a missing key can fall back per entry.
+ *
+ * @param {string} namespaceKey
+ * @param {string} [localeCode]  defaults to the active locale
+ * @returns {object|undefined}
+ */
+export function getNamespaceMessages(namespaceKey, localeCode = composer.locale.value) {
+  if (!_loadedLocales.has(localeCode)) return undefined;
+  const messages = composer.getLocaleMessage(localeCode)?.[namespaceKey];
+  return messages !== null && typeof messages === 'object' ? messages : undefined;
+}
+
+const _localeListeners = new Set();
+
+/**
+ * Registers a callback that runs after the ACTIVE locale changed (setLocale
+ * with a different effective locale). It lets model code that precomputed
+ * locale-dependent data before the locale bundles were loaded - the startup
+ * order is loadData -> loadLocales -> setLocale - refresh that data.
+ * A throwing listener is logged and never breaks locale switching.
+ *
+ * @param {(locale: string) => void} listener
+ * @returns {() => void} unsubscribe function
+ */
+export function onLocaleChange(listener) {
+  _localeListeners.add(listener);
+  return () => _localeListeners.delete(listener);
+}
+
+function _notifyLocaleListeners() {
+  const locale = composer.locale.value;
+  [..._localeListeners].forEach(listener => {
+    try {
+      listener(locale);
+    } catch (ex) {
+      console.warn('[i18n] locale listener failed', ex);
+    }
+  });
 }
 
 // ---------------------------------------------------------------------------

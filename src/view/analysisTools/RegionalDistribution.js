@@ -498,7 +498,7 @@ function mapChart(filteredTaxa, allTaxa, dataContextRevision) {
     const raw = collectRegionData(filteredLeaves, currentMap.dataPath, mode, occurrenceIdx);
 
     if (mapState.useGroups && regionGroups.length) {
-      const merged = mergeToGroups(raw, regionGroups);
+      const merged = mergeToGroups(raw, regionGroups, currentMap.dataPath);
       regionData = merged.groupedMap;
       groupIndex = merged.groupIndex;
     } else {
@@ -582,6 +582,7 @@ function mapChart(filteredTaxa, allTaxa, dataContextRevision) {
             filteredCount,
             effectiveAllCounts,
             legendConfig,
+            dataPath: currentMap.dataPath,
           })
       ),
     ]),

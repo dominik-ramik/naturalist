@@ -1,5 +1,6 @@
 import * as XLSX from "xlsx-js-style"
 import { DataStructure } from "./DataStructure";
+import { parseDataTypeDef } from "./DataTypeDef.js";
 
 export function exportTemplateSpreadsheetFilled() {
   localExportSpreadsheetFromNLData(nlDataStructure, false);
@@ -289,10 +290,16 @@ export function getAllColumnInfos(nlDataStructure, langCode) {
       if (columnKey == "columnName" && table.data[langCode]) {
         table.data[langCode].forEach(function (row) {
           let dataType = "text";
+          let dataTypeQualifier = "";
           if (tableKey == "taxa") {
             dataType = "checklist-taxon";
           } else if (tableKey == "customDataDefinition") {
-            dataType = row["dataType"] || "text";
+            // The Data type cell is a type word with an optional qualifier
+            // ("list comma", "mapregions iso2"). dataType is the base word, the
+            // key into the data type registry; the qualifier travels separately.
+            const typeDef = parseDataTypeDef(row["dataType"] || "text");
+            dataType = typeDef.base || "text";
+            dataTypeQualifier = typeDef.qualifier;
           }
           if (row[columnKey] === undefined) {
             // eslint-disable-next-line no-console
@@ -303,6 +310,7 @@ export function getAllColumnInfos(nlDataStructure, langCode) {
             name: row[columnKey].toLowerCase(),
             table: table.name,
             dataType: dataType,
+            dataTypeQualifier: dataTypeQualifier,
             fullRow: row,
           });
         });

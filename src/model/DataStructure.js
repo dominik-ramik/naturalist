@@ -2557,8 +2557,8 @@ EASY TO CONFUSE WITH:
                             allowEmpty: false,
                             allowDuplicates: "no",
                             allowedContent: "regex",
-                            regex: "^[a-z]+$",
-                            regexExplanation: "only one or more lowercase letters a-z",
+                            regex: "^[a-zA-Z0-9]+$",
+                            regexExplanation: "only one or more letters a-z (upper or lower case) or digits 0-9",
                             supportsMultilingual: false
                         }
                     },
@@ -2597,7 +2597,9 @@ EASY TO CONFUSE WITH:
                         ],
                         integrity: {
                             description: "",
-                            allowEmpty: false,
+                            // An empty name means "no override for this language": the
+                            // built-in name of a region namespace applies, or the code is shown.
+                            allowEmpty: true,
                             allowDuplicates: "yes",
                             allowedContent: "any",
                             supportsMultilingual: true

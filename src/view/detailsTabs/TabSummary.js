@@ -801,7 +801,7 @@ function buildRegionBreakdown(rows, mapPath, totalRows, aggregateStats, getMapDa
 
       return {
         regionCode: code,
-        regionName: Checklist.nameForMapRegion(code),
+        regionName: Checklist.nameForMapRegion(code, mapPath),
         totalCount,
         totalPct: Math.round(totalCount / totalRows * 100),
         statuses,

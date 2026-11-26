@@ -23,7 +23,7 @@ export function resetDrillState() {
 
 export function renderAggregateTable({
   regionAggregates, colors, regionData,
-  mapState, filteredCount, effectiveAllCounts, legendConfig,
+  mapState, filteredCount, effectiveAllCounts, legendConfig, dataPath,
 }) {
   const { segmentTrack, numericOperation, categoryStatus, denominator } = mapState;
   const opMeta = getOperationMeta(numericOperation);
@@ -46,7 +46,7 @@ export function renderAggregateTable({
     const color = colors[key] ?? '#eeeeee';
     const isGroup = !!regionData[key]?._isGroup;
     const isActive = _selectedKey === key;
-    const label = isGroup ? key : (Checklist.nameForMapRegion(key) || key);
+    const label = isGroup ? key : (Checklist.nameForMapRegion(key, dataPath) || key);
 
     let displayValue;
     if (showRaw) {
@@ -73,7 +73,7 @@ export function renderAggregateTable({
 
     const drillRow = isActive
       ? m('tr.rd-drill-row', m('td[colspan=5]',
-        renderDrillPanel(key, regionData, regionAggregates, mapState, legendConfig, datasetStats)
+        renderDrillPanel(key, regionData, regionAggregates, mapState, legendConfig, datasetStats, dataPath)
       ))
       : null;
 
@@ -98,7 +98,7 @@ export function renderAggregateTable({
   ]);
 }
 
-function renderDrillPanel(key, regionData, regionAggregates, mapState, legendConfig, datasetStats) {
+function renderDrillPanel(key, regionData, regionAggregates, mapState, legendConfig, datasetStats, dataPath) {
   const data = regionData[key];
   if (!data) return null;
 
@@ -112,7 +112,7 @@ function renderDrillPanel(key, regionData, regionAggregates, mapState, legendCon
 
   if (!filtered.length) return m('.rd-drill-empty', t('rd_drill_empty'));
 
-  const records = sortDrillRecords(filtered, legendConfig);
+  const records = sortDrillRecords(filtered, legendConfig, dataPath);
   const numerics = records.map(r => r.numeric).filter(n => n !== null);
   const isGroup = !!data._isGroup;
   const colSpan = isGroup ? 3 : 2;
@@ -126,7 +126,7 @@ function renderDrillPanel(key, regionData, regionAggregates, mapState, legendCon
         t('rd_drill_group_members') + ': ',
         data.memberCodes.map((code, i) => [
           i > 0 ? ', ' : null,
-          m('span.rd-member-code', Checklist.nameForMapRegion(code) || code),
+          m('span.rd-member-code', Checklist.nameForMapRegion(code, dataPath) || code),
         ])
       )
       : null,
@@ -144,7 +144,7 @@ function renderDrillPanel(key, regionData, regionAggregates, mapState, legendCon
       m('tbody',
         (_showFullDrill ? records : records.slice(0, OVERFLOW_THRESHOLD)).map(rec => m('tr', [
           m('td', rec.name),
-          isGroup ? m('td.rd-drill-region', Checklist.nameForMapRegion(rec.regionCode) || rec.regionCode || '') : null,
+          isGroup ? m('td.rd-drill-region', Checklist.nameForMapRegion(rec.regionCode, dataPath) || rec.regionCode || '') : null,
           m('td', renderStatusCell(rec, legendConfig, datasetStats)),
         ]))
       ),
@@ -175,7 +175,7 @@ function renderDrillPanel(key, regionData, regionAggregates, mapState, legendCon
  *   2. Category statuses first (alphabetical), then numerics (high→low)
  *   3. Within the same status/value: record name alphabetical
  */
-function sortDrillRecords(records, legendConfig) {
+function sortDrillRecords(records, legendConfig, dataPath) {
   // Build a set of known category status strings for fast lookup
   const categoryStatuses = new Set(
     (legendConfig?.categoryRows ?? []).filter(r => r.status).map(r => r.status)
@@ -183,8 +183,8 @@ function sortDrillRecords(records, legendConfig) {
 
   return [...records].sort((a, b) => {
     // 1. Region name (resolved to human-readable)
-    const regionA = (Checklist.nameForMapRegion(a.regionCode) || a.regionCode || '').toLowerCase();
-    const regionB = (Checklist.nameForMapRegion(b.regionCode) || b.regionCode || '').toLowerCase();
+    const regionA = (Checklist.nameForMapRegion(a.regionCode, dataPath) || a.regionCode || '').toLowerCase();
+    const regionB = (Checklist.nameForMapRegion(b.regionCode, dataPath) || b.regionCode || '').toLowerCase();
     if (regionA < regionB) return -1;
     if (regionA > regionB) return 1;
 

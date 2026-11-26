@@ -20,6 +20,10 @@ import { dataCustomTypes } from "../customTypes/index.js";
  * Every filterPlugin object must implement ALL of these methods.
  * `finalizeAccumulation` is optional - only range types that maintain
  * globalMin/Max need it; Filter.js calls it with optional chaining.
+ *
+ * `accumulatePossible` and `matches` receive the data path of the filtered
+ * column as a trailing argument. Most plugins ignore it; mapregions uses it to
+ * resolve region names per column (a column may use a built-in region namespace).
  */
 const REQUIRED_METHODS = [
   // UI layer
@@ -33,10 +37,10 @@ const REQUIRED_METHODS = [
   "createFilterDef",        // (type?) → object   - initial filterDef shape
   "clearFilter",            // (fd) → void        - reset to no-selection
   "clearPossible",          // (fd) → void        - reset possible values
-  "accumulatePossible",     // (fd, rawValue, leafValues) → void
+  "accumulatePossible",     // (fd, rawValue, leafValues, dataPath?) → void
   "serializeToQuery",       // (fd) → object|null
   "deserializeFromQuery",   // (fd, queryValue) → void
-  "matches",                // (fd, rawValue, leafValues) → boolean
+  "matches",                // (fd, rawValue, leafValues, dataPath?) → boolean
   "describeSerializedValue",// (dataPath, serialized, opts) → string
 ];
 

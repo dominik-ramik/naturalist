@@ -155,7 +155,7 @@ export let Filter = {
         const fd = Filter.data[path];
         const plugin = getFilterPlugin(fd);
         const leafValues = Checklist.getAllLeafData(rawValue, false, path);
-        if (plugin?.accumulatePossible) plugin.accumulatePossible(fd, rawValue, leafValues);
+        if (plugin?.accumulatePossible) plugin.accumulatePossible(fd, rawValue, leafValues, path);
       });
     });
 
@@ -458,7 +458,7 @@ export let Filter = {
         : [];
       const plugin = getFilterPlugin(filterDef);
       if (!plugin) return false;
-      if (!plugin.matches(filterDef, rawValue, leafValues)) return false;
+      if (!plugin.matches(filterDef, rawValue, leafValues, dataPath)) return false;
     }
     return true;
   },

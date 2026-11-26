@@ -37,6 +37,8 @@ import { filterPluginMapregions } from "../filterPlugins/filterPluginMapregions.
 import { CacheManager, CacheScope } from "../CacheManager.js";
 import { ANALYTICAL_INTENTS } from "../DataStructure.js";
 import { Settings } from "../Settings.js";
+import { normalizeRegionCode } from "../regionNamespaces/names.js";
+import { findNamespacesContaining, isKnownRegionCode } from "../regionNamespaces/index.js";
 
 
 
@@ -131,7 +133,7 @@ const _knownCodesCache = {}; // keyed by langCode
 function getKnownCodeSet(langCode) {
   if (!_knownCodesCache[langCode]) {
     const data = nlData.sheets.appearance.tables.mapRegionsNames.data[langCode];
-    _knownCodesCache[langCode] = new Set(data ? data.map(x => x.code) : []);
+    _knownCodesCache[langCode] = new Set(data ? data.map(x => normalizeRegionCode(x.code)) : []);
   }
   return _knownCodesCache[langCode];
 }
@@ -290,9 +292,12 @@ export let customTypeMapregions = {
   dataType: "mapregions",
   expectedColumns: (basePath) => [basePath], // source comes from template, base column only
 
-  readData: function (context, computedPath) {
+  readData: function (context, computedPath, info) {
     const { headers, row, langCode } = context;
     const lowerPath = computedPath.toLowerCase();
+    // Built-in region namespace declared in the Data type cell ("mapregions iso2"),
+    // validated against the registry at compile time. "" = plain column.
+    const namespace = (info?.dataTypeQualifier ?? "").toLowerCase();
 
     const concernedColumns = headers.filter(h =>
       h === lowerPath || h.toLowerCase().startsWith(lowerPath + ".")
@@ -308,16 +313,37 @@ export let customTypeMapregions = {
       resultObject = parseColumnMapRegions(childColumnsOnly, context, computedPath);
     }
 
+    // A code is valid when it has a row in the names table (in any name state)
+    // or belongs to the column's namespace. A missing table is only an error
+    // for plain columns: a namespaced column needs no table rows at all.
     const regionNamesData = nlData.sheets.appearance.tables.mapRegionsNames.data[langCode];
-    if (!regionNamesData) {
+    const codesInCell = Object.keys(resultObject);
+    if (!regionNamesData && namespace === "") {
       report("error", tf("dm_mapregions_names_table_not_loaded", [computedPath, langCode]));
     } else {
-      const knownCodes = getKnownCodeSet(langCode);
-      Object.keys(resultObject).forEach(code => {
-        if (!knownCodes.has(code)) {
-          report("error", tf("dm_mapregions_unknown_region_code", [code, computedPath, JSON.stringify(resultObject)]));
+      const knownCodes = regionNamesData ? getKnownCodeSet(langCode) : null;
+      codesInCell.forEach(code => {
+        const known = (knownCodes !== null && knownCodes.has(code)) ||
+          (namespace !== "" && isKnownRegionCode(namespace, code));
+        if (!known) {
+          report(
+            "error",
+            unknownRegionCodeMessage(code, computedPath, namespace, codesInCell),
+            t("regionNamespaces.messages.group_unknown_code")
+          );
         }
       });
+    }
+
+    // Record which codes this column uses; the compiler analyses the table
+    // against the columns once every language is loaded.
+    if (context.regionUsage) {
+      let usage = context.regionUsage.get(computedPath);
+      if (!usage) {
+        usage = { namespace, codes: new Set() };
+        context.regionUsage.set(computedPath, usage);
+      }
+      codesInCell.forEach(code => usage.codes.add(code));
     }
 
     return resultObject;
@@ -360,7 +386,7 @@ export let customTypeMapregions = {
     const datasetStats = dataPath ? getCachedDatasetStats(data, legendConfig, dataPath) : null;
 
     Object.keys(data).forEach(regionCode => {
-      const regionName = Checklist.nameForMapRegion(regionCode);
+      const regionName = Checklist.nameForMapRegion(regionCode, dataPath);
       if (regionName && !result.includes(regionName)) result.push(regionName);
 
       if (!legendConfig) return;
@@ -389,9 +415,9 @@ export let customTypeMapregions = {
 
   filterPlugin: filterPluginMapregions,
 
-  extractFilterLeafValues(rawValue) {
+  extractFilterLeafValues(rawValue, path) {
     if (!rawValue || typeof rawValue !== "object") return [];
-    return Object.keys(rawValue).map(code => Checklist.nameForMapRegion(code));
+    return Object.keys(rawValue).map(code => Checklist.nameForMapRegion(code, path));
   },
 
   toDwC: function (data, subPath) {
@@ -427,9 +453,35 @@ function parseRegionString(inputString) {
   return result;
 }
 
+/**
+ * Message for a region code that is neither a row of the names table nor a
+ * member of the column's namespace. Plain columns point at the table and at any
+ * built-in namespace that contains the code; namespaced columns name the
+ * namespace and any other one that contains the code.
+ */
+function unknownRegionCodeMessage(code, columnPath, namespace, codesInCell) {
+  const tableName = nlData.sheets.appearance.tables.mapRegionsNames.name;
+  const codesText = codesInCell.join(", ");
+  const hintKey = namespace === ""
+    ? "regionNamespaces.messages.unknown_code_custom_hint"
+    : "regionNamespaces.messages.unknown_code_namespace_hint";
+
+  let message = namespace === ""
+    ? tf("regionNamespaces.messages.unknown_code_custom", [code, columnPath, tableName, codesText])
+    : tf("regionNamespaces.messages.unknown_code_namespace", [code, columnPath, namespace, tableName, codesText]);
+
+  findNamespacesContaining(code)
+    .filter(id => id !== namespace)
+    .forEach(id => { message += tf(hintKey, [id]); });
+  return message;
+}
+
 function parseInlineMapRegions(mapRegions) {
   const result = {};
-  if (!mapRegions || mapRegions.trim() === "") return result;
+  if (!mapRegions) return result;
+  // Excel hands a lone numeric code such as 7 over as a number, not a string.
+  mapRegions = String(mapRegions);
+  if (mapRegions.trim() === "") return result;
 
   mapRegions.split("|").map(r => r.trim()).forEach(regionStr => {
     if (!regionStr) return;
@@ -444,7 +496,7 @@ function parseInlineMapRegions(mapRegions) {
     const isBareCode = splitIndex === -1;
     if (isBareCode) { regionCode = regionStr; tail = ""; }
     else { regionCode = regionStr.substring(0, splitIndex); tail = regionStr.substring(splitIndex); }
-    regionCode = regionCode.trim();
+    regionCode = normalizeRegionCode(regionCode);
     if (!regionCode) return;
     if (tail.startsWith(":")) tail = tail.substring(1);
     const parsed = parseRegionString(tail);
@@ -592,16 +644,18 @@ function hasRuntimeResolvedAnchors(numericRows) {
 
 /**
  * Return region codes sorted according to display rules:
- *   – No numeric mode → mapRegionsNames default order.
+ *   – No numeric mode → default order (names table order, or the built-in
+ *     ordering of a namespaced column).
  *   – Numeric only    → highest value first.
  *   – Mixed           → category rows (default order) then numeric rows (value desc).
  */
-function sortedRegionCodes(data, legendConfig) {
+function sortedRegionCodes(data, legendConfig, dataPath) {
   const { numericMode, categoryStatusSet } = legendConfig;
   const codes = Object.keys(data);
 
-  const namesMeta = Checklist.getMapRegionsNamesMeta() || [];
-  const posMap = new Map(namesMeta.map((x, i) => [x.code, i]));
+  // Plain columns keep the order of the names table; a namespaced column uses
+  // the built-in ordering (groups, then names) unless the author ordered it.
+  const posMap = Checklist.getRegionOrderIndex(dataPath);
   const defaultPos = code => posMap.get(code) ?? Infinity;
 
   if (!numericMode) {
@@ -810,7 +864,7 @@ function renderMapLegend(legendConfig, datasetStats, data) {
 function renderMapDataTable(data, dataPath, legendConfig, datasetStats, mapId) {
   const isExpanded = !!_tableExpanded[mapId];
   // sorted region codes (default order / gradient desc / mixed)
-  const regionCodes = sortedRegionCodes(data, legendConfig);
+  const regionCodes = sortedRegionCodes(data, legendConfig, dataPath);
   const hasNotes = regionCodes.some(rc => data[rc].notes?.length > 0);
 
   const toggleTable = e => {
@@ -863,7 +917,7 @@ function renderMapDataTable(data, dataPath, legendConfig, datasetStats, mapId) {
           })();
 
           return m('tr.map-data-table-row' + (index % 2 === 0 ? '.map-data-table-row-even' : ''), [
-            m('td.map-data-table-td', Checklist.nameForMapRegion(regionCode)),
+            m('td.map-data-table-td', Checklist.nameForMapRegion(regionCode, dataPath)),
             m('td.map-data-table-td', [
               m('span.map-data-table-dot', { style: { backgroundColor: resolved?.fill ?? '#ccc' } }),
               m('span', statusCell),
@@ -913,7 +967,7 @@ function renderRegionsList(data, uiContext, hl) {
     // we can resolve each entry back to a data key.
     const nameToCode = new Map();
     Object.keys(data).forEach(code => {
-      nameToCode.set(Checklist.nameForMapRegion(code), code);
+      nameToCode.set(Checklist.nameForMapRegion(code, dataPath), code);
     });
 
     // Unique sentinel: ensures the very first group always emits its label.
@@ -983,7 +1037,7 @@ function renderRegionsList(data, uiContext, hl) {
       // empty appendedLegend on a category row is intentional - show nothing
     }
 
-    const regionName = Checklist.nameForMapRegion(regionCode);
+    const regionName = Checklist.nameForMapRegion(regionCode, dataPath);
     const notesArray = Array.isArray(regionInfo.notes) ? regionInfo.notes : (regionInfo.notes ? [regionInfo.notes] : []);
     const footnoteIndices = notesArray.map(registerNote).filter(i => i !== null);
 

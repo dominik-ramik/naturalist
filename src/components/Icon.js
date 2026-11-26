@@ -26,9 +26,16 @@ export const Icon = {
 
         const colorValue = color === "nlblue" ? "#55769b" : (color || "#444");
 
+        // Normalise size to a CSS length string. Chrome accepts bare numeric
+        // strings ("24") as px, but Firefox rejects them and falls back to the
+        // SVG intrinsic size (300×150), causing icons to appear huge or invisible.
+        const sizeValue = (typeof size === "number" || (typeof size === "string" && /^\d+(\.\d+)?$/.test(size.trim())))
+            ? `${size}px`
+            : size; // already has a unit (e.g. "1.5em", "2rem") — leave it alone
+
         return m("svg", {
             class: cls,
-            style: { width: size, height: size, flexShrink: 0, ...(style || {}) },
+            style: { width: sizeValue, height: sizeValue, flexShrink: 0, ...(style || {}) },
             xmlns: "http://www.w3.org/2000/svg",
             viewBox: "0 0 24 24",
             fill: colorValue,

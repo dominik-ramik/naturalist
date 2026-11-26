@@ -220,7 +220,10 @@ export function loadDataByType(context, computedPath, info) {
 
   if (matchingReader) {
     // Call the reader's readData function and return the result
-    let dataRead = matchingReader.readData(context, computedPath);
+    // `info` is the third argument so a reader can see the column's Data type
+    // qualifier (mapregions reads its namespace from info.dataTypeQualifier).
+    // Readers that do not need it simply ignore the extra argument.
+    let dataRead = matchingReader.readData(context, computedPath, info);
 
     return dataRead;
   } else {

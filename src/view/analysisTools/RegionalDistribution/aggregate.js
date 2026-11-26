@@ -119,12 +119,13 @@ function leafDisplayName(leaf) {
  * The searchCategoryOrder is a flat array of `{group, title}` entries where
  * `group` is a shared group heading and `title` is a region name.
  * We derive groups by collecting unique non-empty `group` values and gathering
- * their member `title` values.
+ * their member `title` values. A column with a built-in region namespace and
+ * no custom order rows of its own uses the built-in groups (continents).
  *
  * @returns {Array<{title: string, names: string[]}>}
  */
 export function getRegionGroups(dataPath) {
-  const order = Checklist.getMetaForDataPath?.(dataPath)?.searchCategoryOrder ?? [];
+  const order = Checklist.getSearchCategoryOrder?.(dataPath, "data") ?? [];
   const seen = new Set();
   const groups = [];
   for (const entry of order) {
@@ -143,9 +144,10 @@ export function getRegionGroups(dataPath) {
  * Merge individual region entries (keyed by code) into group buckets.
  *
  * Groups list region **names** from searchCategoryOrder.  We resolve them back
- * to region codes via Checklist.nameForMapRegion so they can match regionMap
- * keys.  If an item is already a code that exists in regionMap (legacy / future
- * data), it is accepted directly as a fallback.
+ * to region codes via Checklist.nameForMapRegion (for the column `dataPath`, so
+ * built-in region names apply) so they can match regionMap keys.  If an item
+ * is already a code that exists in regionMap (legacy / future data), it is
+ * accepted directly as a fallback.
  *
  * Regions not covered by any group are passed through under their original key.
  *
@@ -153,13 +155,13 @@ export function getRegionGroups(dataPath) {
  *   groupedMap – keyed by group title (or original code for ungrouped regions)
  *   groupIndex – groupTitle → [region codes that contributed data]
  */
-export function mergeToGroups(regionMap, groups) {
+export function mergeToGroups(regionMap, groups, dataPath) {
   if (!groups.length) return { groupedMap: regionMap, groupIndex: {} };
 
   // Reverse map: lowercased region name → code (for groups that use names)
   const nameToCode = {};
   Object.keys(regionMap).forEach(code => {
-    const name = Checklist.nameForMapRegion(code);
+    const name = Checklist.nameForMapRegion(code, dataPath);
     if (name) nameToCode[name.toLowerCase()] = code;
   });
 

@@ -3,6 +3,7 @@ import Handlebars from "handlebars";
 import { TinyBibFormatter } from 'bibtex-json-toolbox';
 
 import {
+  clearSortByCustomOrderCache,
   getCurrentLocaleBestGuess,
   getGradedColor,
   htmlToPlainText,
@@ -25,6 +26,9 @@ import { ANALYTICAL_INTENT_OCCURRENCE, ANALYTICAL_INTENT_TAXA, OCCURRENCE_IDENTI
 import { getDataFromDataPath } from "./DataPath.js";
 import { DEFAULT_LOCALE_CODE } from "../i18n/availableLocalesInfo.js";
 import { CacheManager, CacheScope } from "./CacheManager.js";
+import { getActiveLocale, onLocaleChange } from "../i18n/index.js";
+import { getBuiltInRegionName, getDefaultOrdering, isKnownRegionCode } from "./regionNamespaces/index.js";
+import { normalizeRegionCode, resolveRegionName } from "./regionNamespaces/names.js";
 
 const templateResultSuffix = "$$templateresult";
 
@@ -91,21 +95,60 @@ export let Checklist = {
     );
   },
 
+  // ── Region names ──────────────────────────────────────────────────────────
+  // Display name of a map region code. `dataPath` is the column the code was
+  // read from: a column that declares a built-in region namespace
+  // (Data type "mapregions iso2") falls back to the built-in name, in the UI
+  // locale, when the names table has no non-empty name for the code. Without a
+  // data path, or for a plain mapregions column, the lookup is the plain one:
+  // the table name, else the code itself.
   nameForMapRegionCache: new Map(),
-  nameForMapRegion: function (regionCode) {
-    if (!this.nameForMapRegionCache.has(regionCode)) {
-      const meta = Checklist.getMapRegionsNamesMeta()?.find(
-        (x) => x.code == regionCode
+  nameForMapRegion: function (regionCode, dataPath) {
+    const cacheKey = (dataPath ?? "") + "|" + regionCode;
+    if (!this.nameForMapRegionCache.has(cacheKey)) {
+      this.nameForMapRegionCache.set(
+        cacheKey,
+        this._resolveMapRegionName(
+          normalizeRegionCode(regionCode),
+          this.getRegionNamespace(dataPath),
+          regionCode
+        )
       );
-
-      if (meta) {
-        this.nameForMapRegionCache.set(regionCode, meta.name);
-      } else {
-        this.nameForMapRegionCache.set(regionCode, regionCode);
-      }
     }
 
-    return this.nameForMapRegionCache.get(regionCode);
+    return this.nameForMapRegionCache.get(cacheKey);
+  },
+
+  /** Region namespace keyword of a column ("iso2", "wgsrpd"), or "" for a plain mapregions column. */
+  getRegionNamespace: function (dataPath) {
+    if (!dataPath || typeof dataPath !== "string") return "";
+    return this.getMetaForDataPath(dataPath)?.regionNamespace || "";
+  },
+
+  // Names of the "Map regions information" table for the current language:
+  // code -> name, first row wins. Empty names are kept here and ignored by
+  // resolveRegionName (an empty name means "no override").
+  _mapRegionTableNames: null,
+  _getMapRegionTableNames: function () {
+    const lang = this.getCurrentLanguage();
+    if (this._mapRegionTableNames?.lang === lang) return this._mapRegionTableNames.names;
+
+    const names = new Map();
+    (this.getMapRegionsNamesMeta() || []).forEach((row) => {
+      const code = normalizeRegionCode(row.code);
+      if (!names.has(code)) names.set(code, row.name);
+    });
+    this._mapRegionTableNames = { lang, names };
+    return names;
+  },
+
+  // Name precedence: table row (non-empty) -> built-in name of the namespace -> code.
+  _resolveMapRegionName: function (code, namespace, fallbackCode = code) {
+    return resolveRegionName({
+      tableName: this._getMapRegionTableNames().get(code),
+      builtInName: namespace ? getBuiltInRegionName(namespace, code) : undefined,
+      code: fallbackCode,
+    });
   },
 
   getSingleAccessTaxonomicKeys: function () {
@@ -324,13 +367,7 @@ export let Checklist = {
     if (!this.getCustomOrderGroupItemsCache.has(key)) {
       let items = [];
 
-      let searchCategory = undefined;
-      if (type == "taxa") {
-        searchCategory = Checklist.getTaxaMeta()[dataPath]?.searchCategoryOrder;
-      } else if (type == "data") {
-        let meta = Checklist.getMetaForDataPath(dataPath);
-        searchCategory = meta?.searchCategoryOrder;
-      }
+      const searchCategory = Checklist.getSearchCategoryOrder(dataPath, type);
 
       if (searchCategory && Array.isArray(searchCategory)) {
         items = searchCategory
@@ -349,18 +386,9 @@ export let Checklist = {
     let key = title + "|" + type + "|" + dataPath;
 
     if (!this.getCustomOrderGroupCache.has(key)) {
-      let guideItem = undefined;
-      if (type == "taxa") {
-        let meta = Checklist.getTaxaMeta()[dataPath];
-        if (meta?.searchCategoryOrder) {
-          guideItem = meta.searchCategoryOrder.find((c) => c.title == title);
-        }
-      } else if (type == "data") {
-        let meta = Checklist.getMetaForDataPath(dataPath);
-        if (meta?.searchCategoryOrder) {
-          guideItem = meta.searchCategoryOrder.find((c) => c.title == title);
-        }
-      }
+      const guideItem = Checklist.getSearchCategoryOrder(dataPath, type).find(
+        (c) => c.title == title
+      );
 
       this.getCustomOrderGroupCache.set(
         key,
@@ -371,6 +399,76 @@ export let Checklist = {
     }
 
     return this.getCustomOrderGroupCache.get(key);
+  },
+
+  // ── Search category custom order ──────────────────────────────────────────
+  // The rows the author wrote in "Search category custom order" for a column
+  // ([] when there are none). Entries are { group, title }.
+  getAuthorSearchCategoryOrder: function (dataPath, type) {
+    let order;
+    if (type == "taxa") {
+      order = Checklist.getTaxaMeta()[dataPath]?.searchCategoryOrder;
+    } else if (type == "data") {
+      order = Checklist.getMetaForDataPath(dataPath)?.searchCategoryOrder;
+    }
+    return Array.isArray(order) ? order : [];
+  },
+
+  // The order that applies to a column: the author's rows when there are any
+  // (they replace the defaults wholesale), otherwise, for a column that
+  // declares a built-in region namespace, the built-in default order (groups
+  // alphabetical, regions alphabetical within a group). Same entry shape as
+  // the author rows ({ group, title }); built-in entries also carry `code`.
+  getSearchCategoryOrder: function (dataPath, type) {
+    const authorOrder = Checklist.getAuthorSearchCategoryOrder(dataPath, type);
+    if (authorOrder.length > 0 || type != "data") return authorOrder;
+
+    const namespace = Checklist.getRegionNamespace(dataPath);
+    return namespace ? Checklist._getBuiltInRegionOrdering(namespace) : authorOrder;
+  },
+
+  _builtInRegionOrderingCache: new Map(),
+  _getBuiltInRegionOrdering: function (namespace) {
+    const key = namespace + "|" + getActiveLocale() + "|" + this.getCurrentLanguage();
+    if (!this._builtInRegionOrderingCache.has(key)) {
+      // Rows the author added for codes outside the namespace are listed last.
+      const extraCodes = [...this._getMapRegionTableNames().keys()].filter(
+        (code) => !isKnownRegionCode(namespace, code)
+      );
+      this._builtInRegionOrderingCache.set(
+        key,
+        getDefaultOrdering(namespace, (code) => this._resolveMapRegionName(code, namespace), {
+          extraCodes,
+          // Same collation locale as the taxon tree (treefiedTaxa); group labels follow the UI locale.
+          collationLocale: getCurrentLocaleBestGuess(),
+        })
+      );
+    }
+    return this._builtInRegionOrderingCache.get(key);
+  },
+
+  // Position of each region code in the order of the details-map data table
+  // (Map<code, index>). A plain column keeps the order of the names table; a
+  // column with a built-in namespace uses the built-in default order, unless
+  // the author ordered the column, in which case the names table order applies
+  // as it does for a plain column.
+  regionOrderIndexCache: new Map(),
+  getRegionOrderIndex: function (dataPath) {
+    const key = dataPath ?? "";
+    if (!this.regionOrderIndexCache.has(key)) {
+      const namespace = this.getRegionNamespace(dataPath);
+      const useBuiltIn = namespace !== "" && Checklist.getAuthorSearchCategoryOrder(dataPath, "data").length === 0;
+      const codes = useBuiltIn
+        ? this._getBuiltInRegionOrdering(namespace).map((entry) => entry.code)
+        : (this.getMapRegionsNamesMeta() || []).map((row) => row.code);
+
+      const index = new Map();
+      codes.forEach((code, position) => {
+        if (!index.has(code)) index.set(code, position);
+      });
+      this.regionOrderIndexCache.set(key, index);
+    }
+    return this.regionOrderIndexCache.get(key);
   },
 
   getPreloadableAssets: function () {
@@ -641,26 +739,14 @@ export let Checklist = {
             return;
           }
 
-          let leafData = Checklist.getAllLeafData(value, false, dataPath);
-
-          const _customType = dataCustomTypes[Checklist.filter[dataType][dataPath].type];
-          const _allValues = _customType?.extractAllValues
-            ? _customType.extractAllValues(value, leafData)
-            : leafData;  // default: dedup string/number leaf values (text, category, months, mapregions)
-          _allValues.forEach(function (v) {
-            if (_customType?.extractAllValues) {
-              if (Array.isArray(v) || Checklist.filter[dataType][dataPath].all.indexOf(v) < 0) {
-                Checklist.filter[dataType][dataPath].all.push(v);
-              }
-            } else {
-              if (Checklist.filter[dataType][dataPath].all.indexOf(v) < 0) {
-                Checklist.filter[dataType][dataPath].all.push(v);
-              }
-            }
-          });
+          Checklist._accumulateAllValues(Checklist.filter[dataType][dataPath], value, dataPath);
         });
       });
     });
+    // Region names follow the UI locale, which is applied after the data is
+    // loaded; remember what the "all" lists were built with (see
+    // refreshRegionNameDependentData).
+    Checklist._regionNamesKey = Checklist._currentRegionNamesKey();
 
     //browse possible data and add necessary items into filter
     Checklist.getAllLanguages().forEach(function (lang) {
@@ -712,6 +798,76 @@ export let Checklist = {
     if (import.meta.env && import.meta.env.DEV) {
       console.timeEnd("Data loaded in");
     }
+  },
+
+  // Adds the values found in one data cell to the "all" list of a filter.
+  _accumulateAllValues: function (filterDef, value, dataPath) {
+    const leafData = Checklist.getAllLeafData(value, false, dataPath);
+
+    const _customType = dataCustomTypes[filterDef.type];
+    const _allValues = _customType?.extractAllValues
+      ? _customType.extractAllValues(value, leafData)
+      : leafData;  // default: dedup string/number leaf values (text, category, months, mapregions)
+    _allValues.forEach(function (v) {
+      if (_customType?.extractAllValues) {
+        if (Array.isArray(v) || filterDef.all.indexOf(v) < 0) {
+          filterDef.all.push(v);
+        }
+      } else {
+        if (filterDef.all.indexOf(v) < 0) {
+          filterDef.all.push(v);
+        }
+      }
+    });
+  },
+
+  // ── Region names and the UI locale ────────────────────────────────────────
+  // Built-in region names follow the UI locale, but the locale is applied
+  // after the data is loaded (and changes when the user switches language).
+  // Whatever was derived from region names while another locale was active -
+  // the "all" lists of the region filters and the search text - is rebuilt
+  // when the locale changes. Projects without a built-in region namespace are
+  // not affected: their names do not depend on the locale.
+  _regionNamesKey: null,
+  _currentRegionNamesKey: function () {
+    return getActiveLocale() + "|" + this.getCurrentLanguage();
+  },
+
+  _hasNamespacedRegionColumns: function () {
+    return Object.values(this.getDataMeta() || {}).some((meta) => meta?.regionNamespace);
+  },
+
+  refreshRegionNameDependentData: function () {
+    if (!this._isDataReady) return;
+    const key = this._currentRegionNamesKey();
+    if (key === this._regionNamesKey) return;
+    this._regionNamesKey = key;
+    if (!this._hasNamespacedRegionColumns()) return;
+
+    // Only the caches that hold region names. A full LANGUAGE invalidation would
+    // also drop the taxon lookup cache, which is built once per data load.
+    this.nameForMapRegionCache = new Map();
+    this._mapRegionTableNames = null;
+    this._builtInRegionOrderingCache = new Map();
+    this.regionOrderIndexCache = new Map();
+    this.getCustomOrderGroupItemsCache = new Map();
+    this.getCustomOrderGroupCache = new Map();
+    this.getAllLeafDataCache = new Map();
+    this.leafDataRenderCache = {};
+    this._searchableTextCache = {};
+    this.filter._queryResultCache = {};
+    clearSortByCustomOrderCache();
+
+    Object.keys(this.filter.data).forEach((dataPath) => {
+      const filterDef = this.filter.data[dataPath];
+      if (filterDef.type !== "mapregions" || !this.getRegionNamespace(dataPath)) return;
+
+      filterDef.all = [];
+      this.getData().checklist.forEach((taxon) => {
+        const value = getDataFromDataPath(taxon.d, dataPath);
+        if (value !== null) this._accumulateAllValues(filterDef, value, dataPath);
+      });
+    });
   },
 
   /**
@@ -1916,6 +2072,10 @@ CacheManager.subscribe("model.Checklist", {
     Checklist._searchableTextCache = {};
     Checklist._bibFormatterCache = {};
     Checklist.nameForMapRegionCache = new Map();
+    Checklist._mapRegionTableNames = null;
+    Checklist._builtInRegionOrderingCache = new Map();
+    Checklist.regionOrderIndexCache = new Map();
+    Checklist._regionNamesKey = null;
     Checklist.getCustomOrderGroupItemsCache = new Map();
     Checklist.getCustomOrderGroupCache = new Map();
     Checklist._templateCompileCache = new Map();
@@ -1923,3 +2083,6 @@ CacheManager.subscribe("model.Checklist", {
     Checklist.getAllLeafDataCache = new Map();
   },
 });
+
+// Built-in region names depend on the UI locale (see refreshRegionNameDependentData).
+onLocaleChange(() => Checklist.refreshRegionNameDependentData());

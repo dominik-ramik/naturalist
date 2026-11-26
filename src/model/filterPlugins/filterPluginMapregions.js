@@ -437,7 +437,7 @@ export const filterPluginMapregions = {
     fd.possibleStatuses = {};
   },
 
-  accumulatePossible(fd, rawValue, _leafValues) {
+  accumulatePossible(fd, rawValue, _leafValues, dataPath) {
     if (!rawValue || typeof rawValue !== "object") return;
 
     const sf = fd.statusFilter;
@@ -445,7 +445,7 @@ export const filterPluginMapregions = {
     const statusesForThisTaxon = new Set();
 
     Object.entries(rawValue).forEach(([code, regionData]) => {
-      const name = Checklist.nameForMapRegion(code);
+      const name = Checklist.nameForMapRegion(code, dataPath);
       const status = regionData?.status ?? "";
 
       // Global numeric bounds (unscoped, never cleared)
@@ -487,7 +487,7 @@ export const filterPluginMapregions = {
    *
    * EXCLUDE mode: if the taxon has NO map data at all, it fails (Phase 6 style).
    */
-  matches(fd, rawValue, _leafValues) {
+  matches(fd, rawValue, _leafValues, dataPath) {
     // No data at all → fail when any filter is active
     if (!rawValue || typeof rawValue !== "object") {
       return fd.selected.length === 0 && !isStatusFilterActive(fd.statusFilter);
@@ -500,7 +500,7 @@ export const filterPluginMapregions = {
     // ── Region match ─────────────────────────────────────────────────────────
     if (fd.selected.length > 0) {
       const inSelected = code => {
-        const name = Checklist.nameForMapRegion(code);
+        const name = Checklist.nameForMapRegion(code, dataPath);
         return fd.selected.includes(name) || fd.selected.includes(code);
       };
 
@@ -514,7 +514,7 @@ export const filterPluginMapregions = {
         const codesPresent = new Set(regionCodes);
         const passes = fd.selected.every(sel =>
           regionCodes.some(code => {
-            const name = Checklist.nameForMapRegion(code);
+            const name = Checklist.nameForMapRegion(code, dataPath);
             return name === sel || code === sel;
           })
         );
@@ -530,7 +530,7 @@ export const filterPluginMapregions = {
 
     const codesInScope = fd.selected.length > 0
       ? regionCodes.filter(code => {
-        const name = Checklist.nameForMapRegion(code);
+        const name = Checklist.nameForMapRegion(code, dataPath);
         return fd.selected.includes(name) || fd.selected.includes(code);
       })
       : regionCodes;

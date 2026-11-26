@@ -250,16 +250,11 @@ export function sortByCustomOrder(array, type, dataPath) {
   if (!sortByCustomOrderCache.has(key)) {
     let result = array.sort();
 
-    let guideArray = [];
-    if (type == "taxa") {
-      guideArray = Checklist.getTaxaMeta()[dataPath]?.searchCategoryOrder.map(
-        (c) => c.title.toLowerCase()
-      );
-    } else if (type == "data") {
-      guideArray = Checklist.getMetaForDataPath(
-        dataPath
-      )?.searchCategoryOrder.map((c) => c.title.toLowerCase());
-    }
+    // The author's custom order rows or, for a column with a built-in region
+    // namespace and no rows of its own, the built-in default order.
+    const guideArray = Checklist.getSearchCategoryOrder(dataPath, type).map(
+      (c) => c.title.toLowerCase()
+    );
 
     if (guideArray?.length > 0) {
       result = result.sort(function (a, b) {

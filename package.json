@@ -1,6 +1,6 @@
 {
   "name": "naturalist",
-  "version": "4.3.0",
+  "version": "4.4.0-beta.2",
   "description": "The flexible taxonomic checklist app",
   "main": "index.html",
   "scripts": {
@@ -8,7 +8,9 @@
     "build": "vite build",
     "preview": "vite preview",
     "i18n:collect": "node scripts/collect-translations.js",
-    "i18n:scatter": "node scripts/scatter-translations.js"
+    "i18n:scatter": "node scripts/scatter-translations.js",
+    "mapcheck": "node scripts/check-region-namespaces.mjs",
+    "mapgen": "node scripts/build-wgsrpd-svg.mjs"
   },
   "repository": {
     "type": "git",
@@ -38,6 +40,7 @@
   },
   "devDependencies": {
     "bibtex-json-toolbox": "^1.2.4",
+    "mapshaper": "0.8.10",
     "serve-static": "^2.2.1",
     "vite": "^7.2.2",
     "vite-plugin-pwa": "^1.1.0",
