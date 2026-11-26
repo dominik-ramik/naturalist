@@ -43,7 +43,6 @@ export let Checklist = {
   },
 
   _data: null,
-  _dataFulltextIndex: {},
   _isDraft: false,
   _isDataReady: false,
   _taxonCache: new Map(),
@@ -709,64 +708,16 @@ export let Checklist = {
 
     Checklist.filter.calculatePossibleFilterValues(this.getData().checklist);
 
-    this.getData().checklist.forEach(t => {
-      if (t.t && t.t.length > 0) {
-        const leaf = t.t[t.t.length - 1];
-        Checklist._taxonCache.set(
-          Checklist._taxonKey(leaf.name, leaf.authority ?? leaf.a),
-          t
-        );
-      }
-    });
+    Checklist._fillTaxonCache();
 
     //fill "all" data
-    Checklist.getData().checklist.forEach(function (taxon) {
-      ["taxa", "data"].forEach(function (dataType) {
-        Object.keys(Checklist.filter[dataType]).forEach(function (dataPath) {
-          let value = null;
+    Checklist._fillAllFilterValues();
+    // The "all" lists hold what the data language (and, for built-in region
+    // names, the UI locale) gave them; remember which, so they are rebuilt when
+    // either changes (see refreshLanguageDependentData).
+    Checklist._derivedFor = Checklist._currentLanguageState();
 
-          if (dataType == "taxa") {
-            let taxonTentative =
-              taxon.t[Object.keys(Checklist.getTaxaMeta()).indexOf(dataPath)];
-            if (taxonTentative !== undefined && taxonTentative !== null) {
-              value = taxonTentative.name;
-            }
-          } else if (dataType == "data") {
-            value = getDataFromDataPath(taxon.d, dataPath);
-          }
-
-          if (value === null) {
-            return;
-          }
-
-          Checklist._accumulateAllValues(Checklist.filter[dataType][dataPath], value, dataPath);
-        });
-      });
-    });
-    // Region names follow the UI locale, which is applied after the data is
-    // loaded; remember what the "all" lists were built with (see
-    // refreshRegionNameDependentData).
-    Checklist._regionNamesKey = Checklist._currentRegionNamesKey();
-
-    //browse possible data and add necessary items into filter
-    Checklist.getAllLanguages().forEach(function (lang) {
-      Checklist._dataFulltextIndex[lang.code] = [];
-
-      Checklist._data.versions[lang.code].dataset.checklist.forEach(function (
-        taxon,
-        index
-      ) {
-        Checklist._dataFulltextIndex[lang.code][index] =
-          textLowerCaseAccentless(
-            Checklist.collectSearchableStringsForTaxon(
-              taxon,
-              lang.code
-            ).join("\n")
-          );
-      });
-    });
-
-    //as we just browsed all data, we can copy keys of "possible" to "all" and add colors too
+    //colors of the filters
     Object.keys(Checklist.filter.taxa).forEach(function (dataPath, index) {
       Checklist.filter.taxa[dataPath].color = getGradedColor("taxa", "filter");
     });
@@ -791,6 +742,16 @@ export let Checklist = {
 
     this._isDataReady = true;
 
+    // Everything above was derived while getCurrentLanguage() still returned the
+    // first language of the dataset. A user whose language is another one gets
+    // the same treatment as on a language switch: the language-dependent caches
+    // are dropped and what was derived from them is rebuilt.
+    if (Checklist._currentLanguageState().language !== Checklist._derivedFor.language) {
+      CacheManager.invalidate(CacheScope.LANGUAGE, "load-language-differs");
+      Checklist.refreshLanguageDependentData();
+      Checklist._fillTaxonCache();
+    }
+
     validateActiveToolState(this.getData());
 
     this.precomputeSearchableText();
@@ -798,6 +759,53 @@ export let Checklist = {
     if (import.meta.env && import.meta.env.DEV) {
       console.timeEnd("Data loaded in");
     }
+  },
+
+  // Lookup of the taxa of the active language by name (see getTaxonByName).
+  _fillTaxonCache: function () {
+    this.getData().checklist.forEach(t => {
+      if (t.t && t.t.length > 0) {
+        const leaf = t.t[t.t.length - 1];
+        Checklist._taxonCache.set(
+          Checklist._taxonKey(leaf.name, leaf.authority ?? leaf.a),
+          t
+        );
+      }
+    });
+  },
+
+  // Rebuilds the "all" list of every filter: all the values the filter can take
+  // in the active language. Selections and "possible" values are not touched.
+  _fillAllFilterValues: function () {
+    ["taxa", "data"].forEach(function (dataType) {
+      Object.keys(Checklist.filter[dataType]).forEach(function (dataPath) {
+        Checklist.filter[dataType][dataPath].all = [];
+      });
+    });
+
+    Checklist.getData().checklist.forEach(function (taxon) {
+      ["taxa", "data"].forEach(function (dataType) {
+        Object.keys(Checklist.filter[dataType]).forEach(function (dataPath) {
+          let value = null;
+
+          if (dataType == "taxa") {
+            let taxonTentative =
+              taxon.t[Object.keys(Checklist.getTaxaMeta()).indexOf(dataPath)];
+            if (taxonTentative !== undefined && taxonTentative !== null) {
+              value = taxonTentative.name;
+            }
+          } else if (dataType == "data") {
+            value = getDataFromDataPath(taxon.d, dataPath);
+          }
+
+          if (value === null) {
+            return;
+          }
+
+          Checklist._accumulateAllValues(Checklist.filter[dataType][dataPath], value, dataPath);
+        });
+      });
+    });
   },
 
   // Adds the values found in one data cell to the "all" list of a filter.
@@ -821,53 +829,66 @@ export let Checklist = {
     });
   },
 
-  // ── Region names and the UI locale ────────────────────────────────────────
-  // Built-in region names follow the UI locale, but the locale is applied
-  // after the data is loaded (and changes when the user switches language).
-  // Whatever was derived from region names while another locale was active -
-  // the "all" lists of the region filters and the search text - is rebuilt
-  // when the locale changes. Projects without a built-in region namespace are
-  // not affected: their names do not depend on the locale.
-  _regionNamesKey: null,
-  _currentRegionNamesKey: function () {
-    return getActiveLocale() + "|" + this.getCurrentLanguage();
+  // ── Data language, UI locale and what is derived from them ────────────────
+  // The "all" list of every filter holds values in the data language, and the
+  // built-in region names follow the UI locale. The data is loaded before the
+  // locale is applied (and while the first language is active), and both change
+  // when the user switches language. Whatever was derived from them under
+  // another language or locale is rebuilt by refreshLanguageDependentData:
+  // the "all" lists, and - for projects with a built-in region namespace,
+  // whose names depend on the locale - the region-name caches and search text.
+  _derivedFor: null, // { language, locale } the derived data was built for
+  _currentLanguageState: function () {
+    return { language: this.getCurrentLanguage(), locale: getActiveLocale() };
   },
 
   _hasNamespacedRegionColumns: function () {
     return Object.values(this.getDataMeta() || {}).some((meta) => meta?.regionNamespace);
   },
 
-  refreshRegionNameDependentData: function () {
+  refreshLanguageDependentData: function () {
     if (!this._isDataReady) return;
-    const key = this._currentRegionNamesKey();
-    if (key === this._regionNamesKey) return;
-    this._regionNamesKey = key;
-    if (!this._hasNamespacedRegionColumns()) return;
+    const now = this._currentLanguageState();
+    const built = this._derivedFor;
+    if (built && built.language === now.language && built.locale === now.locale) return;
+    this._derivedFor = now;
 
-    // Only the caches that hold region names. A full LANGUAGE invalidation would
-    // also drop the taxon lookup cache, which is built once per data load.
-    this.nameForMapRegionCache = new Map();
-    this._mapRegionTableNames = null;
-    this._builtInRegionOrderingCache = new Map();
-    this.regionOrderIndexCache = new Map();
-    this.getCustomOrderGroupItemsCache = new Map();
-    this.getCustomOrderGroupCache = new Map();
-    this.getAllLeafDataCache = new Map();
-    this.leafDataRenderCache = {};
-    this._searchableTextCache = {};
-    this.filter._queryResultCache = {};
-    clearSortByCustomOrderCache();
+    const namespaced = this._hasNamespacedRegionColumns();
+    if (namespaced) {
+      // Only the caches that hold region names. A full LANGUAGE invalidation would
+      // also drop the taxon lookup cache, which is built once per data load.
+      this.nameForMapRegionCache = new Map();
+      this._mapRegionTableNames = null;
+      this._builtInRegionOrderingCache = new Map();
+      this.regionOrderIndexCache = new Map();
+      this.getCustomOrderGroupItemsCache = new Map();
+      this.getCustomOrderGroupCache = new Map();
+      this.getAllLeafDataCache = new Map();
+      this.leafDataRenderCache = {};
+      this._searchableTextCache = {};
+      this.filter._queryResultCache = {};
+      clearSortByCustomOrderCache();
+    }
 
-    Object.keys(this.filter.data).forEach((dataPath) => {
-      const filterDef = this.filter.data[dataPath];
-      if (filterDef.type !== "mapregions" || !this.getRegionNamespace(dataPath)) return;
+    // A locale change alone does not touch the values of a project without
+    // built-in region names; a language change always does.
+    if (namespaced || !built || built.language !== now.language) {
+      this._fillAllFilterValues();
+    }
+  },
 
-      filterDef.all = [];
-      this.getData().checklist.forEach((taxon) => {
-        const value = getDataFromDataPath(taxon.d, dataPath);
-        if (value !== null) this._accumulateAllValues(filterDef, value, dataPath);
-      });
-    });
+  // ── Filter selections and the data language ───────────────────────────────
+  // A selection is stored as the display value it had in the language it was
+  // made in. After a language switch the selections the new language does not
+  // have are dropped, as they would silently match nothing. The URL still
+  // carries them; the checklist view replaces it (see filterRouteSyncPending).
+  filterRouteSyncPending: false,
+  reconcileFiltersWithLanguage: function () {
+    if (!this._isDataReady) return;
+    this.refreshLanguageDependentData(); // the "all" lists must describe the new language
+    if (this.filter.dropSelectionsMissingFromAll()) {
+      this.filterRouteSyncPending = true;
+    }
   },
 
   /**
@@ -2060,7 +2081,6 @@ CacheManager.subscribe("model.Checklist", {
   scopes: [CacheScope.DATASET, CacheScope.LANGUAGE],
   description: "Checklist model caches derived from active dataset and language.",
   clear: () => {
-    Checklist._dataFulltextIndex = {};
     Checklist._metaForDataPathCache = {};
     Checklist.filter._queryResultCache = {};
     Checklist._taxonCache = new Map();
@@ -2075,7 +2095,7 @@ CacheManager.subscribe("model.Checklist", {
     Checklist._mapRegionTableNames = null;
     Checklist._builtInRegionOrderingCache = new Map();
     Checklist.regionOrderIndexCache = new Map();
-    Checklist._regionNamesKey = null;
+    Checklist._derivedFor = null;
     Checklist.getCustomOrderGroupItemsCache = new Map();
     Checklist.getCustomOrderGroupCache = new Map();
     Checklist._templateCompileCache = new Map();
@@ -2084,5 +2104,5 @@ CacheManager.subscribe("model.Checklist", {
   },
 });
 
-// Built-in region names depend on the UI locale (see refreshRegionNameDependentData).
-onLocaleChange(() => Checklist.refreshRegionNameDependentData());
+// Built-in region names depend on the UI locale (see refreshLanguageDependentData).
+onLocaleChange(() => Checklist.refreshLanguageDependentData());

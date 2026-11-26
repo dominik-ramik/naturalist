@@ -4,7 +4,7 @@ import { t, tf } from 'virtual:i18n-self';
 
 import { absoluteUsercontent, isValidHttpUrl, pad, relativeToUsercontent, splitN } from "../components/Utils.js";
 import { getAllColumnInfos, nlDataStructure } from "./DataManagerData.js";
-import { loadDataByType, allowedDataTypesIncludingList, dataCustomTypes, isColumnPresentInHeaders, clearHelpersCache } from "./customTypes/index.js";
+import { loadDataByType, allowedDataTypesIncludingList, dataCustomTypes, isColumnPresentInHeaders, clearHelpersCache, resetCompileCaches } from "./customTypes/index.js";
 // Register the dataCustomTypes map with the DwC compiler so it can call
 // each type's toDwC() method without a circular import.
 registerDataCustomTypes(dataCustomTypes);
@@ -2228,16 +2228,10 @@ export let DataManager = function () {
                       }
                       break;
                     }
-                    case "regex":
-                      let regexPattern = integrity.regex;
-                      if (!regexPattern.startsWith("^")) {
-                        regexPattern = "^" + regexPattern;
-                      }
-                      if (!regexPattern.endsWith("$")) {
-                        regexPattern = regexPattern + "$";
-                      }
-
-                      let regex = new RegExp(integrity.regex);
+                    case "regex": {
+                      // The whole value has to match, not just a part of it. The
+                      // group keeps a top-level alternation ("a|b") anchored as one.
+                      const regex = new RegExp("^(?:" + integrity.regex + ")$");
                       if (regex.test(value) == false) {
                         Logger.error(
                           tf("dm_regex_failed", [value, column.name, table.name, integrity.regexExplanation, integrity.regex])
@@ -2245,6 +2239,7 @@ export let DataManager = function () {
                         );
                       }
                       break;
+                    }
                     default:
                       console.log(
                         "Unknown integrity allowed content: " +
@@ -2429,6 +2424,7 @@ export let DataManager = function () {
     loadData: function (extractor, checkAssetsSize) {
       this.checkAssetsSize = checkAssetsSize;
       Logger.clear();
+      resetCompileCaches();
 
       extractor.loadMeta(data);
 

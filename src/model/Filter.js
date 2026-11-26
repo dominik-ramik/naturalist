@@ -59,6 +59,30 @@ export let Filter = {
     Filter.text = "";
   },
 
+  // A selection made of display values (text, category, taxa, region names) is
+  // only valid in the language it was made in. Drops the selections that the
+  // "all" list of the active language does not contain, as they would match
+  // nothing, and returns whether any was dropped. Numbers, dates, months and
+  // intervals do not depend on the language and are left alone.
+  dropSelectionsMissingFromAll: function () {
+    let dropped = false;
+    ["taxa", "data"].forEach(type => {
+      Object.keys(Filter[type]).forEach(path => {
+        const fd = Filter[type][path];
+        if (!Array.isArray(fd.selected) || fd.selected.length === 0) return;
+        if (!Array.isArray(fd.all)) return;
+        if (!fd.selected.every(value => typeof value === "string")) return;
+
+        const kept = fd.selected.filter(value => fd.all.includes(value));
+        if (kept.length !== fd.selected.length) {
+          fd.selected = kept;
+          dropped = true;
+        }
+      });
+    });
+    return dropped;
+  },
+
   isEmpty: function () {
     if (Filter.text.length > 0) return false;
     return ["taxa", "data"].every(type =>

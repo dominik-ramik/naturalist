@@ -506,11 +506,13 @@ export function updateRouteParams() {
   routeTo(path, null, null, true);
 }
 
+// True when no cell holds anything. Only "", null and undefined count as empty:
+// a number (a code such as 5 or 0), a boolean or a percentage cell is content,
+// even though it has no .length of its own.
 export function isArrayOfEmptyStrings(arr) {
-  let someCellsFilled = arr.find(function (cell) {
-    return cell.length > 0;
+  return !arr.some(function (cell) {
+    return String(cell ?? "").length > 0;
   });
-  return !someCellsFilled;
 }
 
 export function isNumeric(str) {

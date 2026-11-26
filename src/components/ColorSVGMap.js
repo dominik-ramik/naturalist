@@ -1,3 +1,38 @@
+// Colours the regions of an SVG map that is shown in an <object> element.
+//
+// A region is every element of the SVG that has the region's code as a CSS
+// class. The colour is applied through the element's inline style only: the
+// element's own `fill` attribute (and anything else the map's author put on
+// it) is never overwritten. What the element had before is remembered and put
+// back when the map is coloured again, so a region that is no longer coloured
+// returns to the look it has in the SVG file instead of the default black.
+
+// element -> text of its `style` attribute before it was coloured (null: it had none)
+const originalStyles = new WeakMap();
+
+function colorElement(el, fill) {
+  if (!el.style) return; // not a styleable element, nothing to colour
+
+  if (!originalStyles.has(el)) {
+    originalStyles.set(el, el.getAttribute("style"));
+  }
+  el.style.setProperty("fill", fill);
+  el.style.setProperty("opacity", "1");
+}
+
+function restoreElement(el) {
+  if (!originalStyles.has(el)) return; // not coloured by us, leave it as it is
+
+  const original = originalStyles.get(el);
+  originalStyles.delete(el);
+
+  if (original === null) {
+    el.removeAttribute("style");
+  } else {
+    el.setAttribute("style", original);
+  }
+}
+
 export function colorSVGMap(svgObjectElement, regionColors) {
   if (svgObjectElement === undefined || svgObjectElement === null) {
     return;
@@ -15,10 +50,7 @@ export function colorSVGMap(svgObjectElement, regionColors) {
         let regionElements = doc.getElementsByClassName(suffixlessRegionCode);
 
         for (let elIndex = 0; elIndex < regionElements.length; elIndex++) {
-          const el = regionElements[elIndex];
-
-          el.removeAttribute("fill");
-          el.removeAttribute("style");
+          restoreElement(regionElements[elIndex]);
         }
       });
     }
@@ -35,12 +67,8 @@ export function colorSVGMap(svgObjectElement, regionColors) {
 
       if (regionElements.length > 0) {
         const fill = regionColors[region];
-        const style = "fill: " + fill + "; opacity:1;";
         for (let elIndex = 0; elIndex < regionElements.length; elIndex++) {
-          const el = regionElements[elIndex];
-
-          el.setAttribute("fill", fill);
-          el.setAttribute("style", style);
+          colorElement(regionElements[elIndex], fill);
         }
 
         usedRegionsList.push(region);

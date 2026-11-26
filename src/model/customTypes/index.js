@@ -190,6 +190,18 @@ export function clearHelpersCache() {
 }
 
 /**
+ * Called at the start of every compile. Gives each custom type that keeps
+ * something between compiles (an optional `resetCompileCaches()` method) the
+ * chance to drop it, so that a corrected re-upload never sees what an earlier -
+ * possibly failed - compile left behind.
+ */
+export function resetCompileCaches() {
+  Object.values(dataCustomTypes).forEach((reader) => {
+    if (typeof reader.resetCompileCaches === "function") reader.resetCompileCaches();
+  });
+}
+
+/**
  * Get searchable text for a data value using the appropriate reader
  * @param {any} data - The data value
  * @param {string} dataType - The dataType type (reader dataType)

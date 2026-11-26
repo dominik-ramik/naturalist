@@ -59,7 +59,6 @@ export function clearLegendConfigCache() {
   _mdCache.clear();
   _resolvedColorCache.clear();
   clearDatasetStatsCache();
-  Object.keys(_knownCodesCache).forEach(k => delete _knownCodesCache[k]);
 }
 
 function cachedMarkdown(text) {
@@ -129,13 +128,18 @@ export function getCachedDatasetStats(data, legendConfig, dataPath) {
   return _datasetStatsCache.get(key);
 }
 
-const _knownCodesCache = {}; // keyed by langCode
-function getKnownCodeSet(langCode) {
-  if (!_knownCodesCache[langCode]) {
-    const data = nlData.sheets.appearance.tables.mapRegionsNames.data[langCode];
-    _knownCodesCache[langCode] = new Set(data ? data.map(x => normalizeRegionCode(x.code)) : []);
+// Codes of the names table, per set of rows. The cache is keyed by the rows
+// themselves: every compile reads new rows, so it can never see the codes of an
+// earlier compile - not even one that failed and was corrected without anything
+// being published in between.
+const _knownCodesCache = new WeakMap();
+function getKnownCodeSet(rows) {
+  let codes = _knownCodesCache.get(rows);
+  if (!codes) {
+    codes = new Set(rows.map(x => normalizeRegionCode(x.code)));
+    _knownCodesCache.set(rows, codes);
   }
-  return _knownCodesCache[langCode];
+  return codes;
 }
 
 // For TabSummary aggregate case: caller collects allNumericValues, we cache the sort.
@@ -191,6 +195,10 @@ export function getLegendConfig(dataPath) {
 // Scope: DATASET only - SVG structure is independent of the active language.
 // The cache is intentionally NOT keyed by language; the same SVG URL always
 // produces the same class set regardless of which language triggered the check.
+//
+// It is also emptied at the start of every compile (resetCompileCaches below):
+// a compile that failed never loads a dataset, so without that a missing SVG
+// that was uploaded since - or a corrected one - would keep its old result.
 
 const _svgClassCache = CacheManager.managedMap("customTypes.mapregions.svgClassCache", {
   scopes: [CacheScope.DATASET],
@@ -248,7 +256,7 @@ async function fetchSvgClasses(svgUrl) {
  * (fr→frx, nl→nlx, cn→cnx) so that world-map SVGs are validated correctly.
  *
  * Results are cached per URL so the same file is never fetched more than once
- * within a dataset lifetime, even when thousands of entries share one SVG.
+ * within a compile, even when thousands of entries share one SVG.
  *
  * @param {string}   svgUrl      - Resolved URL of the SVG.
  * @param {string[]} regionCodes - Region codes present in the data entry.
@@ -292,6 +300,13 @@ export let customTypeMapregions = {
   dataType: "mapregions",
   expectedColumns: (basePath) => [basePath], // source comes from template, base column only
 
+  // Called at the start of every compile (see resetCompileCaches in index.js):
+  // the SVG files read for an earlier compile - possibly one that failed and was
+  // then corrected - must not be reused.
+  resetCompileCaches: function () {
+    _svgClassCache.clear();
+  },
+
   readData: function (context, computedPath, info) {
     const { headers, row, langCode } = context;
     const lowerPath = computedPath.toLowerCase();
@@ -321,7 +336,7 @@ export let customTypeMapregions = {
     if (!regionNamesData && namespace === "") {
       report("error", tf("dm_mapregions_names_table_not_loaded", [computedPath, langCode]));
     } else {
-      const knownCodes = regionNamesData ? getKnownCodeSet(langCode) : null;
+      const knownCodes = regionNamesData ? getKnownCodeSet(regionNamesData) : null;
       codesInCell.forEach(code => {
         const known = (knownCodes !== null && knownCodes.has(code)) ||
           (namespace !== "" && isKnownRegionCode(namespace, code));

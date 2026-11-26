@@ -17,12 +17,30 @@ export let ChecklistView = {
   oninit: function () {
     ChecklistView.lastQuery = JSON.stringify(Checklist.queryKey());
     ChecklistView._syncFilterFromRoute();
+    ChecklistView._syncRouteWithFilters();
     ChecklistView._syncIntentToDataset();
   },
 
   onbeforeupdate: function () {
     ChecklistView._syncFilterFromRoute();
+    ChecklistView._syncRouteWithFilters();
     ChecklistView._syncIntentToDataset();
+  },
+
+  /**
+   * After a language switch the filter selections the new language does not
+   * have are dropped (Checklist.reconcileFiltersWithLanguage) while the URL
+   * still carries them. Replaces the URL with the current filter state.
+   *
+   * Must run after _syncFilterFromRoute, and must leave lastQuery alone: until
+   * the new URL is resolved, the old one equals lastQuery and changes nothing,
+   * afterwards the new one is applied as the state the filters already have.
+   */
+  _syncRouteWithFilters: function () {
+    if (!Checklist._isDataReady || !Checklist.filterRouteSyncPending) return;
+    Checklist.filterRouteSyncPending = false;
+    markAsProgrammaticRouteChange();
+    updateRouteParams();
   },
 
   /**

@@ -83,11 +83,19 @@ export function setupRoutes(appVersion) {
       dataLang = Checklist.ensureStoredLanguageIsAvailable();
     }
     if (dataLang && Checklist._isDataReady) {
+      let languageSwitched = false;
       if (lastAppliedDataLanguage !== null && dataLang !== lastAppliedDataLanguage) {
         CacheManager.invalidate(CacheScope.LANGUAGE, "route-language-change");
+        languageSwitched = true;
       }
       lastAppliedDataLanguage = dataLang;
       setLocale(resolveUiLocaleForDataLang(dataLang, Checklist));
+      // The "all" lists of the filters follow the data language and the locale;
+      // nothing happens here unless one of them changed.
+      Checklist.refreshLanguageDependentData();
+      if (languageSwitched) {
+        Checklist.reconcileFiltersWithLanguage();
+      }
     } else if (dataLang) {
       if (lastAppliedDataLanguage !== null && dataLang !== lastAppliedDataLanguage) {
         CacheManager.invalidate(CacheScope.LANGUAGE, "route-language-change-before-data-ready");
