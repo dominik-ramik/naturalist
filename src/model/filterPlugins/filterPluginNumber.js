@@ -28,7 +28,7 @@ import {
 import { renderHistogramWrap } from "./shared/histogramWidget.js";
 
 import "./filterPluginNumber.css";
-import "./shared/numericDropdown.css";
+import "./shared/Numericdropdown.css";
 import { Icon } from "../../components/Icon.js";
 import { mdiChevronDown, mdiChevronUp, mdiDeleteOutline } from "@mdi/js";
 

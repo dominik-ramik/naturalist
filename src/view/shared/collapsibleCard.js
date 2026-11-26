@@ -1,5 +1,5 @@
 import m from 'mithril';
-import './CollapsibleCard.css';
+import './collapsibleCard.css';
 
 /**
  * CollapsibleCard – shared collapsible config card.

@@ -19,7 +19,7 @@ import { processMarkdownWithBibliography, htmlToPlainText } from "../../componen
 import { report } from "./reporter.js";
 import { colorSVGMap } from "../../components/ColorSVGMap.js";
 import { FullscreenableMedia } from "../../components/FullscreenableMedia.js";
-import { applyHighlight, highlightHtml } from "../HighlightUtils.js";
+import { applyHighlight, highlightHtml } from "../highlightUtils.js";
 
 import {
   parseLegendConfig,

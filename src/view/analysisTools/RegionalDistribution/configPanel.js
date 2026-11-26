@@ -12,7 +12,7 @@ import { Settings } from '../../../model/Settings.js';
 import { NUMERIC_OPERATIONS, getOperationMeta } from './aggregate.js';
 import { ANALYTICAL_INTENT_OCCURRENCE, OCCURRENCE_IDENTIFIER } from '../../../model/DataStructure.js';
 import { t, tf } from 'virtual:i18n-self';
-import { CollapsibleCard } from '../../shared/CollapsibleCard.js';
+import { CollapsibleCard } from '../../shared/collapsibleCard.js';
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
 const segBtn = (label, active, onClick) =>

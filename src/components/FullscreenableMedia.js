@@ -38,6 +38,52 @@ import m from 'mithril';
 
 import './FullscreenableMedia.css';
 
+// ── SVG maps and the service worker ──────────────────────────────────────────
+// Requests made by an <object> never reach the service worker: the Service
+// Workers spec ("Handle Fetch") returns null for requests whose destination is
+// "object" or "embed", and Chromium, WebKit and Firefox all follow it. An SVG
+// that exists only in the service worker's cache (the offline precache) can
+// therefore not be shown with <object data="./usercontent/...">.
+// fetch() does go through the service worker, so the SVG is fetched that way,
+// wrapped in a same-origin blob: URL and handed to the <object>. The <object>
+// itself, its sizing and its contentDocument (used by colorSVGMap) are unchanged.
+const svgBlobUrls = new Map(); // source URL -> Promise<blob URL | null>
+
+function svgBlobUrl(src) {
+  let pending = svgBlobUrls.get(src);
+  if (!pending) {
+    pending = fetch(src)
+      .then((response) => {
+        const type = response.headers.get('content-type') || '';
+        if (!response.ok || type.includes('text/html')) throw new Error('not an SVG (HTTP ' + response.status + ')');
+        return response.blob();
+      })
+      .then((blob) => URL.createObjectURL(new Blob([blob], { type: 'image/svg+xml' })))
+      .catch(() => { svgBlobUrls.delete(src); return null; });
+    svgBlobUrls.set(src, pending);
+  }
+  return pending;
+}
+
+function setSvgSource(objectEl, src) {
+  if (objectEl._svgSrc === src) return;
+  objectEl._svgSrc = src;
+  svgBlobUrl(src).then((url) => {
+    if (objectEl._svgSrc !== src || !objectEl.isConnected) return;
+    if (url) {
+      // A strict Content-Security-Policy (object-src without blob:) refuses the
+      // blob: URL; the <object> then falls back to the plain URL, as before.
+      objectEl.addEventListener('error', () => {
+        if (objectEl._svgSrc === src) objectEl.data = src;
+      }, { once: true });
+      objectEl.data = url;
+    } else {
+      // No blob (the fetch failed): let the <object> try the plain URL itself.
+      objectEl.data = src;
+    }
+  });
+}
+
 export function FullscreenableMedia() {
   return {
     view({ attrs }) {
@@ -65,9 +111,17 @@ export function FullscreenableMedia() {
         return m(outerClass, outerAttrs,
           m('.image-wrap.image-wrap--fill',
             m(
-              `object[type=image/svg+xml][style=${svgStyle}][data=${fullSrc}]` +
+              `object[type=image/svg+xml][style=${svgStyle}]` +
               (svgId ? `#${svgId}` : ''),
-              { oncreate }
+              {
+                // Callers attach their "load" listener in oncreate, so it has to
+                // run before the source is set.
+                oncreate(vnode) {
+                  if (oncreate) oncreate(vnode);
+                  setSvgSource(vnode.dom, fullSrc);
+                },
+                onupdate(vnode) { setSvgSource(vnode.dom, fullSrc); },
+              }
             )
           )
         );

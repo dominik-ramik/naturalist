@@ -1,6 +1,6 @@
 {
   "name": "naturalist",
-  "version": "4.4.0-beta.2",
+  "version": "4.4.0-beta.3",
   "description": "The flexible taxonomic checklist app",
   "main": "index.html",
   "scripts": {

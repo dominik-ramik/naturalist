@@ -4,7 +4,7 @@ import { registerMessages, selfKey, t, tf } from 'virtual:i18n-self';
 import { Checklist } from "../../../model/Checklist.js";
 import { Settings } from "../../../model/Settings.js";
 import { routeTo } from "../../../components/Utils.js";
-import { applyHighlight, buildSearchRegex } from "../../../model/HighlightUtils.js";
+import { applyHighlight, buildSearchRegex } from "../../../model/highlightUtils.js";
 
 import "./ClickableTaxonNameView.css";
 import { mdiTag } from "@mdi/js";

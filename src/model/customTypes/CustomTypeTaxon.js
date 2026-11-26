@@ -2,7 +2,7 @@ import m from "mithril";
 import { registerMessages, selfKey, t, tf } from 'virtual:i18n-self';
 import { ClickableTaxonName } from "../../view/analysisTools/TaxonomicTree/ClickableTaxonNameView.js";
 import { filterPluginText } from "../filterPlugins/filterPluginText.js";
-import { applyHighlight } from "../HighlightUtils.js";
+import { applyHighlight } from "../highlightUtils.js";
 import { Checklist } from "../Checklist.js";
 import { mdiMagnify } from "@mdi/js";
 import { Icon } from "../../components/Icon.js";

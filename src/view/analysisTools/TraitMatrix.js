@@ -14,7 +14,7 @@ import { ANALYTICAL_INTENT_OCCURRENCE, ANALYTICAL_INTENT_TAXA, OCCURRENCE_IDENTI
 import { getDataFromDataPath } from "../../model/DataPath.js";
 import { mdiArrowUpThin, mdiChartBarStacked } from "@mdi/js";
 import { Icon } from "../../components/Icon.js";
-import { CollapsibleCard } from "../shared/CollapsibleCard.js";
+import { CollapsibleCard } from "../shared/collapsibleCard.js";
 
 
 

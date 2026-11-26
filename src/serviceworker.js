@@ -102,6 +102,32 @@ self.addEventListener('fetch', function (e) {
         return;
     }
 
+    // C2. STALE-WHILE-REVALIDATE for SVG files in usercontent (the maps).
+    // Served from the cache straight away, so they work offline, and fetched again
+    // in the background so that a replaced file shows up on the next visit.
+    const lowerUrl = e.request.url.toLowerCase();
+    if (e.request.method === "GET" && lowerUrl.includes("/usercontent/") && !lowerUrl.includes("/usercontent/identity") && lowerUrl.split("?")[0].endsWith(".svg")) {
+        e.respondWith((async function () {
+            const cache = await caches.open(userCacheName);
+            const cached = await cache.match(e.request.url, { ignoreVary: true });
+            const refresh = fetch(e.request.url, { cache: "no-cache" }).then(async (response) => {
+                if (!response.ok || isSoftHtmlResponse(response, e.request.url)) return null;
+                try {
+                    await cache.put(e.request.url, response.clone());
+                } catch (err) {
+                    // e.g. storage full: the map can still be shown this time
+                }
+                return response;
+            });
+            if (cached) {
+                e.waitUntil(refresh.catch(() => { }));
+                return cached;
+            }
+            return (await refresh.catch(() => null)) || Response.error();
+        })());
+        return;
+    }
+
     // D. Cache-First Strategy for all other assets (App Shell & Images)
     e.respondWith((async function () {
         // Use URL string + ignoreVary so that request.mode differences
@@ -193,10 +219,12 @@ async function handleAppMessage(message) {
         self.skipWaiting();
     }
     else if (message.type === "CACHE_ASSETS" && Array.isArray(message.assets)) {
+        // The app's own folder (where this file lives), not the site root: the app may be hosted in a sub-folder.
+        const appBase = new URL('./', self.location.href).href;
         const checkInternetConnection = async () => {
             if (!navigator.onLine) return false;
             try {
-                const response = await fetch(self.location.origin, { method: 'HEAD', cache: 'no-store' });
+                const response = await fetch(appBase, { method: 'HEAD', cache: 'no-store' });
                 return response.ok;
             } catch (error) {
                 return false;
@@ -216,7 +244,7 @@ async function handleAppMessage(message) {
                 const assetMap = new Map();
                 assets.forEach(asset => {
                     try {
-                        const absUrl = new URL(asset, self.location.origin).href;
+                        const absUrl = new URL(asset, appBase).href;
                         assetMap.set(absUrl, asset);
                     } catch (e) {
                         console.warn("[SW] Skipping invalid URL:", asset);
@@ -232,11 +260,11 @@ async function handleAppMessage(message) {
 
                 // Fetch missing assets...
                 const missingAssets = [];
-                for (const [absUrl, relUrl] of assetMap) {
+                for (const absUrl of assetMap.keys()) {
                     // Check specific user cache first
                     const match = await cache.match(absUrl);
                     if (!match) {
-                        missingAssets.push(relUrl);
+                        missingAssets.push(absUrl);
                     }
                 }
 

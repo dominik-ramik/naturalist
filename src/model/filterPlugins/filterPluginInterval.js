@@ -14,7 +14,7 @@ import { makeNumericInputFn } from "./shared/numericInput.js";
 import { buildRangeFilterLabel, buildOperatorInputUi, formatResultCount, renderStats, describeList } from "./shared/filterUtils.js";
 import { renderHistogramWrap } from "./shared/histogramWidget.js";
 
-import "./shared/numericDropdown.css";
+import "./shared/Numericdropdown.css";
 import { mdiContain, mdiDeleteOutline, mdiVectorDifference, mdiVectorIntersection } from "@mdi/js";
 import { Icon } from "../../components/Icon.js";
 

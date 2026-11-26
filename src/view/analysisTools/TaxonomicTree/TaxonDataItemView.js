@@ -8,7 +8,7 @@ import { Checklist } from "../../../model/Checklist.js";
 import { injectCiteKeyLinks, routeTo, shouldHide } from "../../../components/Utils.js";
 import { dataCustomTypes } from "../../../model/customTypes/index.js";
 import { AppLayoutView } from "../../AppLayoutView.js";
-import { buildSearchRegex } from "../../../model/HighlightUtils.js";
+import { buildSearchRegex } from "../../../model/highlightUtils.js";
 import { Settings } from "../../../model/Settings.js";
 
 import "./search-highlight.css";
